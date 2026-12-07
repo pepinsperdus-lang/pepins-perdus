@@ -472,7 +472,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.135';
+const APP_VERSION='2026.136';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -1046,15 +1046,31 @@ function acFam(){var q=($('#f-fam').value||'').trim().toLowerCase();var box=docu
   box.innerHTML=list.map(function(f){return '<div onmousedown="acPickFam(\''+acEscQ(f)+'\')">'+esc(f)+'</div>';}).join('');
   box.classList.add('show');}
 function acPickFam(f){$('#f-fam').value=f;var b=document.getElementById('f-fam-ac');if(b)b.classList.remove('show');}
-function _pgAll(){var out=[];try{for(var g in DATA.pg){(DATA.pg[g]||[]).forEach(function(x){if(x&&out.indexOf(x)<0)out.push(x);});}}catch(e){}return out;}
-function acPg(){var q=($('#f-pg').value||'').trim().toLowerCase();var box=document.getElementById('f-pg-ac');if(!box)return;
+// Liste COMPLÈTE des porte-greffes : liste de base + ceux de la commande + ceux déjà utilisés dans les greffes (dédoublonnée).
+function _pgAll(){
+  var out=[],seen={};
+  function add(x){x=(x==null?'':(''+x)).trim();if(!x)return;var k=x.toLowerCase();if(seen[k])return;seen[k]=1;out.push(x);}
+  try{for(var g in DATA.pg){(DATA.pg[g]||[]).forEach(add);}}catch(e){}
+  try{(typeof cmdRows==='function'?cmdRows():[]).forEach(function(r){add(r&&r.pg);});}catch(e){}
+  try{(state.records||[]).forEach(function(r){if(r&&r.type==='greffe')add(r.pg);});}catch(e){}
+  out.sort(function(a,b){return a.localeCompare(b,'fr');});
+  return out;
+}
+// Autocomplétion porte-greffe générique (marche pour le formulaire d'ajout ET la fiche d'édition). Propose aussi de CRÉER un nouveau porte-greffe.
+function _pgAcRun(inpId,boxId){
+  var inp=document.getElementById(inpId);var box=document.getElementById(boxId);if(!inp||!box)return;
+  var raw=(inp.value||'').trim();var q=raw.toLowerCase();
   var all=_pgAll();var list;
-  if(!q){list=all.slice();var last=state.lastPg;if(last){list=list.filter(function(x){return x!==last;});list.unshift(last);}list=list.slice(0,12);}
-  else{list=all.filter(function(x){return x.toLowerCase().indexOf(q)>=0;});list.sort(function(a,b){return a.toLowerCase().indexOf(q)-b.toLowerCase().indexOf(q)||a.localeCompare(b,'fr');});list=list.slice(0,12);}
-  if(!list.length){box.classList.remove('show');box.innerHTML='';return;}
-  box.innerHTML=list.map(function(x){var tag=(x===state.lastPg&&!q)?' <small>· dernier utilisé</small>':'';return '<div onmousedown="acPickPg(\''+acEscQ(x)+'\')">'+esc(x)+tag+'</div>';}).join('');
-  box.classList.add('show');}
-function acPickPg(name){$('#f-pg').value=name;var b=document.getElementById('f-pg-ac');if(b)b.classList.remove('show');}
+  if(!q){list=all.slice();var last=state.lastPg;if(last){list=list.filter(function(x){return x!==last;});list.unshift(last);}list=list.slice(0,14);}
+  else{list=all.filter(function(x){return x.toLowerCase().indexOf(q)>=0;});list.sort(function(a,b){return a.toLowerCase().indexOf(q)-b.toLowerCase().indexOf(q)||a.localeCompare(b,'fr');});list=list.slice(0,14);}
+  var html=list.map(function(x){var tag=(x===state.lastPg&&!q)?' <small>· dernier utilisé</small>':'';return '<div onmousedown="acPickPgInto(\''+boxId+'\',\''+inpId+'\',\''+escAttr(x)+'\')">'+esc(x)+tag+'</div>';}).join('');
+  if(q){var exact=all.some(function(x){return x.toLowerCase()===q;});if(!exact){html+='<div onmousedown="acPickPgInto(\''+boxId+'\',\''+inpId+'\',\''+escAttr(raw)+'\')" style="color:#3f7350;font-weight:700">＋ Créer « '+esc(raw)+' »</div>';}}
+  if(!html){box.classList.remove('show');box.innerHTML='';return;}
+  box.innerHTML=html;box.classList.add('show');}
+function acPg(){_pgAcRun('f-pg','f-pg-ac');}
+function acPgE(){_pgAcRun('e-pg','e-pg-ac');}
+function acPickPgInto(boxId,inpId,name){var inp=document.getElementById(inpId);if(inp){inp.value=name;try{inp.dispatchEvent(new Event('input',{bubbles:true}));}catch(e){}}var b=document.getElementById(boxId);if(b)b.classList.remove('show');}
+function acPickPg(name){acPickPgInto('f-pg-ac','f-pg',name);}
 function acBlur(id){setTimeout(function(){var b=document.getElementById(id);if(b)b.classList.remove('show');},180);}
 function fillForm(){
   const fams=[...new Set(DATA.varietes.map(v=>v.fam))].filter(f=>f!=='Autres').sort((a,b)=>a.localeCompare(b));
@@ -1114,6 +1130,8 @@ function sheetGreffe(){const r=cur;
   $('#sheetbody').innerHTML=`<div class="grab"></div><h2 style="font-size:20px;margin:0 0 2px">${r.v}</h2>
    <p class="dsub">${[r.famille,r.pg,r.rang?'rang '+r.rang:null,r.annee].filter(Boolean).join(' · ')}</p>
    ${renameBlock(r)}
+   <div class="sec">Porte-greffe</div>
+   <div class="field" style="position:relative;margin-bottom:10px"><input class="inp" id="e-pg" autocomplete="off" oninput="acPgE()" onfocus="acPgE()" onblur="acBlur('e-pg-ac')" placeholder="Choisir ou créer un porte-greffe…" value="${esc(r.pg||'')}"><div class="ac" id="e-pg-ac"></div></div>
    <div class="sec">Greffe</div>
    ${fld('Prévues','e-prev',r.prev)}${fld('Effectuées','e-eff',r.eff)}
    <div class="sec" style="margin-top:14px">Reprise</div>
@@ -1143,7 +1161,7 @@ function sheetBouture(){const r=cur;const keys=Object.keys(r.doses).length?Objec
   upd();keys.forEach((k,i)=>{document.getElementById('bn'+i).addEventListener('input',upd);document.getElementById('br'+i).addEventListener('input',upd);});
   renderRepiq(r);
 }
-function saveG(){cur.prev=iv('e-prev');cur.eff=iv('e-eff');cur.rep=iv('e-rep');cur.regr=iv('e-regr');cur.rep2=iv('e-rep2');cur.invendus=iv('e-inv');cur.rupture=document.getElementById('e-rup').value||null;cur.mt=Date.now();saveDB();closeSheet();toast('Mis à jour');refreshCurrent();}
+function saveG(){var _pgEl=document.getElementById('e-pg');if(_pgEl){cur.pg=(_pgEl.value||'').trim();if(cur.pg){state.lastPg=cur.pg;try{localStorage.setItem('pepins_lastpg',cur.pg);}catch(e){}}}cur.prev=iv('e-prev');cur.eff=iv('e-eff');cur.rep=iv('e-rep');cur.regr=iv('e-regr');cur.rep2=iv('e-rep2');cur.invendus=iv('e-inv');cur.rupture=document.getElementById('e-rup').value||null;cur.mt=Date.now();saveDB();closeSheet();toast('Mis à jour');refreshCurrent();}
 function saveB(keys){const d={};keys.forEach((k,i)=>{const n=iv('bn'+i),rr=iv('br'+i);if(n!=null||rr!=null)d[k]={n,r:rr};});cur.doses=d;cur.mt=Date.now();saveDB();closeSheet();toast('Mis à jour');refreshCurrent();}
 function delRec(){var removed=cur;state.records=state.records.filter(r=>r.id!==cur.id);saveDB();closeSheet();refreshCurrent();toastUndo('Supprimé',function(){if(removed){state.records.push(removed);saveDB();refreshCurrent();}});}
 function refreshCurrent(){var _sc=document.querySelector('.scroll');var _y=_sc?_sc.scrollTop:0;const on=document.querySelector('.view.on').id.replace('v-','');show(on);try{if(_sc&&_y)_sc.scrollTop=_y;}catch(e){}}
