@@ -477,7 +477,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.142';
+const APP_VERSION='2026.143';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -1001,6 +1001,21 @@ function _planBarFit(){
   if(kb>80){ if(phone)phone.style.height=Math.round(vv.height+vv.offsetTop)+'px'; bar.style.marginBottom='0px'; }
   else{ if(phone)phone.style.height=''; bar.style.marginBottom=base+'px'; }
 }
+// Clavier ouvert (téléphone) : on réduit l'appli à la zone VISIBLE au-dessus du clavier et on remet la page en haut,
+// pour que les barres de recherche (collées en haut des listes) restent toujours visibles.
+var _kbFullH=0;
+function _kbFit(){
+  try{
+    var vv=window.visualViewport;var phone=document.querySelector('.phone');if(!vv||!phone)return;
+    var plan=document.getElementById('v-plan');if(plan&&plan.classList.contains('on'))return; // géré par _planBarFit
+    if(!_kbFullH||vv.height>_kbFullH)_kbFullH=Math.round(vv.height);
+    var kb=Math.round(_kbFullH-vv.height);
+    if(kb>80){phone.style.height=Math.round(vv.height)+'px';phone.dataset.kb='1';
+      if(window.scrollY||vv.offsetTop){window.scrollTo(0,0);}
+    }else if(phone.dataset.kb){phone.style.height='';delete phone.dataset.kb;}
+  }catch(e){}
+}
+try{if(window.visualViewport){window.visualViewport.addEventListener('resize',_kbFit);window.visualViewport.addEventListener('scroll',_kbFit);}document.addEventListener('focusin',function(){setTimeout(_kbFit,300);setTimeout(_kbFit,700);});document.addEventListener('focusout',function(){setTimeout(_kbFit,300);});}catch(_e){}
 try{if(window.visualViewport){window.visualViewport.addEventListener('resize',_planBarFit);window.visualViewport.addEventListener('scroll',_planBarFit);}window.addEventListener('resize',_planBarFit);}catch(_e){}
 function renderPlanSearch(){
   var inp=document.getElementById('plan-q');var q=((inp&&inp.value)||'').trim()._fold();
@@ -2798,7 +2813,16 @@ var piedsOpenZone=null,piedsOpenFam=null;
 var PIEDS_FAM_ORDER=['Verger','Asiminiers','Serres','Pergolas','Forêt-jardin','Autres'];
 // --- navigation type "Notes iPhone" entre les cases trouvées ---
 var _pmIdx=0,_pmTotal=0,_pmQ=null;
-function _pmFocus(){var cur=document.querySelector('.pm-cur');if(cur)cur.classList.remove('pm-cur');var el=document.getElementById('pmatch-'+_pmIdx);if(el){el.classList.add('pm-cur');try{el.scrollIntoView({behavior:'auto',block:'center'});}catch(e){}}}
+// Fait défiler UNIQUEMENT la liste (pas toute la page) pour amener le résultat juste sous la barre de recherche,
+// qui reste ainsi toujours visible (téléphone + clavier ouvert compris).
+function _pmScrollTo(el){
+  var sc=el.closest('.scroll');if(!sc){el.scrollIntoView({block:'center'});return;}
+  var bar=document.querySelector('#v-pieds .search');var barH=bar?bar.getBoundingClientRect().height:0;
+  var r=el.getBoundingClientRect(),sr=sc.getBoundingClientRect();
+  sc.scrollTop=Math.max(0,sc.scrollTop+(r.top-sr.top)-barH-14);
+  try{if(window.scrollY||document.documentElement.scrollTop||document.body.scrollTop){window.scrollTo(0,0);document.body.scrollTop=0;}}catch(e){}
+}
+function _pmFocus(){var cur=document.querySelector('.pm-cur');if(cur)cur.classList.remove('pm-cur');var el=document.getElementById('pmatch-'+_pmIdx);if(el){el.classList.add('pm-cur');try{_pmScrollTo(el);}catch(e){try{el.scrollIntoView({block:'center'});}catch(_){}}}}
 function _pmUpdateNav(){var nav=document.getElementById('pieds-nav');if(!nav)return;if(!_pmTotal){nav.classList.remove('on');nav.innerHTML='';return;}nav.innerHTML='<button onclick="pmNav(-1)" aria-label="Précédent">↑</button><span>'+(_pmIdx+1)+'/'+_pmTotal+'</span><button onclick="pmNav(1)" aria-label="Suivant">↓</button>';nav.classList.add('on');setTimeout(_pmFocus,60);}
 function pmNav(d){if(!_pmTotal)return;_pmIdx=(_pmIdx+d+_pmTotal)%_pmTotal;var nav=document.getElementById('pieds-nav');if(nav){var sp=nav.querySelector('span');if(sp)sp.textContent=(_pmIdx+1)+'/'+_pmTotal;}_pmFocus();}
 function piedsFam(z){var zl=(z||'').toLowerCase();
