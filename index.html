@@ -472,7 +472,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.139';
+const APP_VERSION='2026.140';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -2810,7 +2810,34 @@ function especeName(v){v=(v||'').trim();if(!v)return 'Autres';var cap=function(w
   return cap(w[0]);}
 function piedsGet(){return (PIEDS&&PIEDS.plan)?PIEDS.plan:piedsBase();}
 function piedsEnsure(){if(!PIEDS.plan){PIEDS.plan=JSON.parse(JSON.stringify(piedsBase()));}return PIEDS.plan;}
-var piedsEdit=null,piedsAdd=null,piedsAddType='P',piedsRenameZ=null;
+var piedsEdit=null,piedsAdd=null,piedsAddType='P',piedsRenameZ=null,piedsNewZFam=null,piedsDelZ=null;
+// ---- Ajouter / supprimer une LIGNE (zone) ----
+function _piedsZoneName(f,raw){raw=(raw||'').trim().replace(/\s+/g,' ');if(!raw)return '';
+  if(f==='Verger'){var m=/^(?:ligne|rang)?\s*([A-Za-z]{1,3})$/i.exec(raw);if(m)return 'Ligne '+m[1].toUpperCase();if(!/^(ligne|rang)\s/i.test(raw))return 'Ligne '+raw;return raw.charAt(0).toUpperCase()+raw.slice(1);}
+  return raw.charAt(0).toUpperCase()+raw.slice(1);}
+function piedsNewZoneStart(f){piedsNewZFam=f;piedsDelZ=null;piedsEdit=null;renderPieds();setTimeout(function(){var e=document.getElementById('pz-new');if(e)e.focus();},60);}
+function piedsNewZoneCancel(){piedsNewZFam=null;renderPieds();}
+function piedsNewZoneDo(f){var el=document.getElementById('pz-new');var z=_piedsZoneName(f,el?el.value:'');if(!z){toast('Indique la lettre ou le nom de la ligne');return;}
+  var plan=piedsEnsure();if(plan[z]){toast('« '+z+' » existe déjà');return;}
+  plan[z]=[];PIEDS.createdZ=PIEDS.createdZ||{};PIEDS.createdZ[z]=Date.now();
+  var np={};Object.keys(plan).sort(piedsNat).forEach(function(k){np[k]=plan[k];});PIEDS.plan=np;
+  savePieds();piedsNewZFam=null;piedsOpenFam=piedsFam(z);piedsOpenZone=z;toast('Ligne « '+z+' » créée');renderPieds();}
+function piedsNewZoneBox(f){var ph=(f==='Verger')?'Lettre de la ligne (ex. O)':'Nom de la zone';
+  return '<div class="card" style="padding:10px;margin:5px 0;background:#eef5ea"><div style="font-weight:700;margin-bottom:6px;font-size:13px">Nouvelle ligne'+(f==='Verger'?' dans le Verger':' · '+esc(f))+'</div><input id="pz-new" class="inp" placeholder="'+ph+'" style="margin-bottom:8px" onkeydown="if(event.key===\'Enter\')piedsNewZoneDo(\''+escAttr(f)+'\')"><div style="display:flex;gap:8px"><button onclick="piedsNewZoneDo(\''+escAttr(f)+'\')" style="flex:1;background:#3f7350;color:#fff;border:none;border-radius:10px;padding:9px;font-weight:700;font-family:inherit">Créer la ligne</button><button onclick="piedsNewZoneCancel()" style="background:#eef1ec;border:none;border-radius:10px;padding:9px 14px;font-family:inherit">Annuler</button></div></div>';}
+function piedsNewZoneBtn(f){return piedsNewZFam===f?piedsNewZoneBox(f):'<button onclick="piedsNewZoneStart(\''+escAttr(f)+'\')" style="display:block;width:100%;background:#fff;color:#3f7350;border:1px dashed #b8ccb5;border-radius:11px;padding:10px;font-weight:700;font-family:inherit;margin:6px 0 10px;cursor:pointer">＋ Ajouter une ligne'+(f==='Verger'?' au Verger':'')+'</button>';}
+function piedsDelZoneAsk(z){piedsDelZ=z;piedsNewZFam=null;piedsRenameZ=null;renderPieds();}
+function piedsDelZoneCancel(){piedsDelZ=null;renderPieds();}
+function piedsDelZoneDo(z){var plan=piedsEnsure();if(!plan[z]){piedsDelZ=null;renderPieds();return;}
+  PIEDS.corbeille=PIEDS.corbeille||[];PIEDS.corbeille.push({id:'z'+Date.now(),z:z,rows:plan[z],ts:Date.now()});
+  PIEDS.deletedZ=PIEDS.deletedZ||{};PIEDS.deletedZ[z]=Date.now();delete plan[z];
+  savePieds();piedsDelZ=null;if(piedsOpenZone===z)piedsOpenZone=null;toast('« '+z+' » supprimée (récupérable dans la corbeille)');renderPieds();}
+function piedsDelZoneBox(z){var n=(piedsGet()[z]||[]).length;
+  return '<div class="card" style="padding:10px;margin:5px 0;background:#fbeee8;border:1px solid #e8c3b2"><div style="font-weight:700;margin-bottom:6px;font-size:13px;color:#8a3b1c">Supprimer « '+esc(z)+' »'+(n?' et ses '+n+' plante'+(n>1?'s':''):'')+' ?</div><div style="font-size:12px;color:var(--muted);margin-bottom:8px">La ligne part dans la corbeille (en bas de la page) : tu peux la restaurer.</div><div style="display:flex;gap:8px"><button onclick="piedsDelZoneDo(\''+escAttr(z)+'\')" style="flex:1;background:#b0512c;color:#fff;border:none;border-radius:10px;padding:9px;font-weight:700;font-family:inherit">Supprimer la ligne</button><button onclick="piedsDelZoneCancel()" style="background:#eef1ec;border:none;border-radius:10px;padding:9px 14px;font-family:inherit">Annuler</button></div></div>';}
+function piedsRestoreZone(id){var c=(PIEDS.corbeille||[]).filter(function(x){return x.id===id;})[0];if(!c)return;var plan=piedsEnsure();var z=c.z;if(plan[z]){z=z+' (restaurée)';}
+  plan[z]=c.rows;PIEDS.createdZ=PIEDS.createdZ||{};PIEDS.createdZ[z]=Date.now();PIEDS.corbeille=PIEDS.corbeille.filter(function(x){return x.id!==id;});
+  var np={};Object.keys(plan).sort(piedsNat).forEach(function(k){np[k]=plan[k];});PIEDS.plan=np;savePieds();toast('« '+z+' » restaurée');renderPieds();}
+function piedsCorbeilleHtml(){var c=(PIEDS&&PIEDS.corbeille)||[];if(!c.length)return '';
+  return '<div class="famh" style="margin-top:14px">🗑 Corbeille<em>'+c.length+' ligne'+(c.length>1?'s':'')+'</em></div>'+c.slice().reverse().map(function(x){var d=new Date(x.ts);return '<div class="ent"><div class="m"><b>'+esc(x.z)+'</b><span>'+(x.rows||[]).length+' plantes · supprimée le '+_frDateTime(d)+'</span></div><button onclick="piedsRestoreZone(\''+escAttr(x.id)+'\')" style="background:#eef3ea;color:#3f7350;border:none;border-radius:9px;padding:7px 10px;font-weight:700;font-family:inherit;cursor:pointer;flex:none">Restaurer</button></div>';}).join('');}
 function piedsRenameStart(z){piedsRenameZ=z;piedsEdit=null;renderPieds();setTimeout(function(){var e=document.getElementById('pz-name');if(e){e.focus();try{e.select();}catch(_){}}},60);}
 function piedsRenameCancel(){piedsRenameZ=null;renderPieds();}
 function piedsRenameDo(oldZ){var el=document.getElementById('pz-name');var nn=el?(el.value||'').trim():'';piedsRenameZ=null;if(!nn||nn===oldZ){renderPieds();return;}var plan=piedsEnsure();if(plan[nn]){toast('Ce nom de ligne existe déjà');renderPieds();return;}var np={};Object.keys(plan).forEach(function(k){if(k===oldZ)np[nn]=plan[k];else np[k]=plan[k];});PIEDS.plan=np;savePieds();if(piedsOpenZone===oldZ)piedsOpenZone=nn;toast('Ligne renommée');renderPieds();}
@@ -2929,19 +2956,23 @@ function renderPieds(){
         var arr=DATASRC[z];var zpos=arr.filter(function(r){return r[2]==='P';}).length;var zopen=(piedsOpenZone===z);
         if(zs.length===1&&f!=='Autres'){
           if(piedsRenameZ===z){h+=piedsRenameBox(z);}
-          else{h+='<div class="ent" style="background:#f4f8f1"><div class="m"><b style="color:#2f6b41">'+esc(z)+'</b></div><button onclick="piedsRenameStart(\''+escAttr(z)+'\')" style="background:none;border:none;color:#9fb0a2;font-size:14px;flex:none;cursor:pointer" title="Renommer la ligne">✎ nom</button></div>';}
+          else{h+='<div class="ent" style="background:#f4f8f1"><div class="m"><b style="color:#2f6b41">'+esc(z)+'</b></div><button onclick="piedsRenameStart(\''+escAttr(z)+'\')" style="background:none;border:none;color:#9fb0a2;font-size:14px;flex:none;cursor:pointer" title="Renommer la ligne">✎ nom</button><button onclick="piedsDelZoneAsk(\''+escAttr(z)+'\')" style="background:none;border:none;color:#c9a99a;font-size:15px;flex:none;cursor:pointer" title="Supprimer la ligne">🗑</button></div>';}
+          if(piedsDelZ===z)h+=piedsDelZoneBox(z);
           h+=arr.map(function(row,i){return piedsFlatRow(z,i,row,arr.length);}).join('');
           h+='<div style="padding:2px 2px 0">'+piedsZoneTools(z)+'</div>';
         }else{
-          h+='<div class="ent" style="background:'+(zopen?'#f4f8f1':'')+'"><div class="av" style="background:'+(zopen?'#4b7f52':'#9fbfa6')+';font-size:12px;flex:none;cursor:pointer" onclick="piedsZoneToggle(\''+escAttr(z)+'\')">'+(zopen?'▾':'▸')+'</div><div class="m" style="cursor:pointer" onclick="piedsZoneToggle(\''+escAttr(z)+'\')"><b>'+esc(z)+'</b><span>'+arr.length+' plante'+(arr.length>1?'s':'')+'</span></div><button onclick="piedsRenameStart(\''+escAttr(z)+'\')" style="background:none;border:none;color:#9fb0a2;font-size:14px;flex:none;cursor:pointer" title="Renommer la ligne">✎</button></div>';
+          h+='<div class="ent" style="background:'+(zopen?'#f4f8f1':'')+'"><div class="av" style="background:'+(zopen?'#4b7f52':'#9fbfa6')+';font-size:12px;flex:none;cursor:pointer" onclick="piedsZoneToggle(\''+escAttr(z)+'\')">'+(zopen?'▾':'▸')+'</div><div class="m" style="cursor:pointer" onclick="piedsZoneToggle(\''+escAttr(z)+'\')"><b>'+esc(z)+'</b><span>'+arr.length+' plante'+(arr.length>1?'s':'')+'</span></div><button onclick="piedsRenameStart(\''+escAttr(z)+'\')" style="background:none;border:none;color:#9fb0a2;font-size:14px;flex:none;cursor:pointer" title="Renommer la ligne">✎</button><button onclick="piedsDelZoneAsk(\''+escAttr(z)+'\')" style="background:none;border:none;color:#c9a99a;font-size:15px;flex:none;cursor:pointer" title="Supprimer la ligne">🗑</button></div>';
+          if(piedsDelZ===z)h+=piedsDelZoneBox(z);
           if(zopen){
             var inner=(piedsRenameZ===z?piedsRenameBox(z):'')+arr.map(function(row,i){return piedsFlatRow(z,i,row,arr.length);}).join('')+piedsZoneTools(z);
             h+='<div style="padding-left:10px;border-left:3px solid #e2ebdd;margin:2px 0 6px">'+inner+'</div>';
           }
         }
       });
+      h+='<div style="padding:0 2px">'+piedsNewZoneBtn(f)+'</div>';
     }
   });
+  h+=piedsCorbeilleHtml();
   list.innerHTML=h;
 }
 function piedsSet(l,v){PIEDS.notes[l]=v;savePieds();}
@@ -3346,6 +3377,7 @@ function _fbApplyStore(key,val){
     if(incoming==null)return null;
     var loc=null;try{var lr=localStorage.getItem(ls);loc=(lr&&lr!=='null')?JSON.parse(lr):null;}catch(e){}
     var obj=(loc!=null)?_fbMerge(loc,incoming):incoming;
+    if(key==='pieds'&&obj)obj=_piedsMergeFix(obj,incoming);
     // tombstones caisse : on retire de la fusion tout ticket/comptage marqué supprimé (empêche la "résurrection" par l'union)
     if(key==='caisse'&&obj){if(obj.sales&&obj.deleted){var _d=obj.deleted;obj.sales=obj.sales.filter(function(s){return !(s&&s.id&&_d[s.id]);});}if(obj.counts&&obj.deletedC){var _dc=obj.deletedC;obj.counts=obj.counts.filter(function(c){return !(c&&c.id&&_dc[c.id]);});}if(obj.sorties&&obj.deletedS){var _ds=obj.deletedS;obj.sorties=obj.sorties.filter(function(x){return !(x&&x.id&&_ds[x.id]);});}if(obj.sales&&typeof _fbSortSales==='function')_fbSortSales(obj.sales);}
     var mergedStr=JSON.stringify(obj);
@@ -3582,6 +3614,17 @@ function _fbMergeCaisseTomb(obj){
 }
 // Écriture SÛRE : transaction qui FUSIONNE (union) le local avec l'état cloud courant.
 // Empêche tout téléphone d'écraser les tickets d'un autre (plus de perte à l'encaissement).
+// Plan pieds-mères : chaque LIGNE est remplacée en bloc par la version la plus récente (pas d'union des plantes,
+// sinon une plante modifiée/supprimée « ressuscite »), et les lignes supprimées restent supprimées (pierres tombales).
+function _piedsMergeFix(m,win){
+  try{
+    if(!m||!m.plan)return m;
+    if(win&&win.plan){Object.keys(win.plan).forEach(function(z){m.plan[z]=win.plan[z];});}
+    var del=m.deletedZ||{},cre=m.createdZ||{};
+    Object.keys(del).forEach(function(z){if((del[z]||0)>(cre[z]||0))delete m.plan[z];});
+  }catch(e){}
+  return m;
+}
 function _fbTxMerge(key,localObj){
   if(!_fbdb||localObj==null)return;
   try{
@@ -3590,6 +3633,7 @@ function _fbTxMerge(key,localObj){
       if(current!=null){ if(typeof current==='string'){try{inc=JSON.parse(current);}catch(e){inc=null;}} else {inc=current;} }
       var merged=(inc!=null)?_fbMerge(inc,localObj):localObj;
       if(key==='caisse')merged=_fbMergeCaisseTomb(merged);
+      if(key==='pieds')merged=_piedsMergeFix(merged,localObj);
       return JSON.stringify(merged);
     },function(err,committed,snap){try{_cloudDot();}catch(e){}},false);
   }catch(e){ try{_fbdb.ref('stores/'+key).set(JSON.stringify(localObj));}catch(_){} }
