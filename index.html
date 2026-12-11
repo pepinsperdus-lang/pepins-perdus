@@ -66,6 +66,11 @@ h1,h2,h3,.serif{font-family:'Fraunces',Georgia,serif}
 .search{position:relative;margin-bottom:12px}
 .search input{width:100%;border:1.5px solid var(--line);border-radius:13px;padding:12px 12px 12px 40px;font-size:15px;font-family:inherit;background:#fff}
 .search svg{position:absolute;left:13px;top:12px}
+.search input[type=search]{padding-right:44px}
+.search input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
+.search .sx{position:absolute;right:7px;top:8px;width:32px;height:32px;border:none;border-radius:50%;background:#e9eee6;color:#5d6b60;font-size:19px;line-height:32px;text-align:center;padding:0;cursor:pointer;display:none;font-family:inherit;z-index:2}
+.search .sx.on{display:block}
+#planbar .sx{right:22px;top:16px}
 .togglerow{display:flex;align-items:center;gap:8px;margin:-2px 2px 12px;font-size:13px;color:var(--bark);font-weight:500}
 .switch{width:44px;height:26px;border-radius:20px;background:#d7d3c6;position:relative;transition:.2s;flex:none}
 .switch.on{background:var(--moss2)}.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}.switch.on::after{left:21px}
@@ -138,7 +143,7 @@ select.inp{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.
 .pm-cur{outline:3px solid #c99a3c;outline-offset:-3px;border-radius:12px}
 #v-pieds .search{position:-webkit-sticky;position:sticky;top:0;z-index:8;background:var(--cream);padding-bottom:6px}
 #pieds-q{padding-right:104px}
-#pieds-nav{position:absolute;right:6px;top:6px;display:none;align-items:center;gap:3px;background:#fff;border-radius:8px}
+#pieds-nav{position:absolute;right:44px;top:6px;display:none;align-items:center;gap:3px;background:#fff;border-radius:8px}
 #pieds-nav.on{display:flex}
 #pieds-nav button{background:#3f7350;border:none;color:#fff;width:30px;height:30px;border-radius:8px;font-size:17px;font-weight:700;line-height:1;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center}
 #pieds-nav span{font-size:12px;font-weight:700;color:#4b7f52;min-width:30px;text-align:center}
@@ -472,7 +477,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.140';
+const APP_VERSION='2026.141';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -769,6 +774,21 @@ function boutSeasonLine(r){
 var _GEN={actinidia:'Kiwaïs',sambucus:'Sureaux',coriandrum:'Coriandre',ehretia:'Ehretia',chimonanthus:'Arbre aux faisans',lonicera:'Camérisiers',gynostemma:'Gynostemma',eleagnus:'Chalefs (Eleagnus)',hippophae:'Argousiers',aristotelia:'Maquis',arctostaphylos:'Busseroles',ribes:'Groseilliers',akebia:'Akébias',holboelia:'Holboelia',punica:'Grenadiers',ficus:'Figuiers',morus:'Mûriers',acca:'Feijoas',ugni:'Ugni',toona:'Toona',olea:'Oliviers',fuchsia:'Fuchsias',hovenia:'Hovenia',rubus:'Ronces',aronia:'Aronias',sorbus:'Sorbiers',crataegus:'Aubépines',chaenomeles:'Cognassiers du Japon',cydonia:'Cognassiers',rosa:'Rosiers',schisandra:'Schisandra',kadsura:'Kadsura',buddleja:'Buddleias',lycium:'Gojis',camellia:'Camellias',debregeasia:'Debregeasia',passiflora:'Passiflore',vitis:'Vignes'};
 var _FAMALIAS={'grenadier':'Grenadiers','eleagnus':'Chalefs (Eleagnus)','elaeagnus':'Chalefs (Eleagnus)','elaeagnacees':'Chalefs (Eleagnus)','chalef':'Chalefs (Eleagnus)','chalefs':'Chalefs (Eleagnus)','lythracees':'Grenadiers'};
 String.prototype._fold=function(){return this.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');};
+// Croix « effacer » au bout de chaque barre de recherche
+function _installSearchClear(){
+  try{document.querySelectorAll('.search input[type=search]').forEach(function(inp){
+    if(inp._sx)return;var b=document.createElement('button');b.type='button';b.className='sx';b.setAttribute('aria-label','Effacer');b.textContent='×';
+    b.addEventListener('mousedown',function(e){e.preventDefault();});
+    b.addEventListener('touchstart',function(e){e.preventDefault();clear();},{passive:false});
+    b.addEventListener('click',function(e){e.preventDefault();clear();});
+    function clear(){inp.value='';try{inp.dispatchEvent(new Event('input',{bubbles:true}));}catch(_){}b.classList.remove('on');try{inp.focus({preventScroll:true});}catch(_){}}
+    inp.parentNode.appendChild(b);inp._sx=b;
+    var upd=function(){b.classList.toggle('on',!!(inp.value||'').length);};
+    ['input','change','focus','blur','keyup'].forEach(function(ev){inp.addEventListener(ev,upd);});upd();
+  });}catch(e){}
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',_installSearchClear);else setTimeout(_installSearchClear,0);
+setInterval(function(){try{document.querySelectorAll('.search input[type=search]').forEach(function(i){if(i._sx)i._sx.classList.toggle('on',!!(i.value||'').length);});}catch(e){}},700);
 function _deacc(x){return String(x||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');}
 function _boutFam(r){
   var v=(r.v||'').trim();
