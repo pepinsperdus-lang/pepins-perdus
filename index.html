@@ -466,7 +466,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.146';
+const APP_VERSION='2026.147';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -1204,8 +1204,8 @@ function sheetBouture(){const r=cur;const keys=Object.keys(r.doses).length?Objec
   upd();keys.forEach((k,i)=>{document.getElementById('bn'+i).addEventListener('input',upd);document.getElementById('br'+i).addEventListener('input',upd);});
   renderRepiq(r);
 }
-function saveG(){var _pgEl=document.getElementById('e-pg');if(_pgEl){cur.pg=(_pgEl.value||'').trim();if(cur.pg){state.lastPg=cur.pg;try{localStorage.setItem('pepins_lastpg',cur.pg);}catch(e){}}}cur.prev=iv('e-prev');cur.eff=iv('e-eff');cur.rep=iv('e-rep');cur.regr=iv('e-regr');cur.rep2=iv('e-rep2');cur.invendus=iv('e-inv');cur.rupture=document.getElementById('e-rup').value||null;cur.mt=Date.now();saveDB();closeSheet();toast('Mis à jour');refreshCurrent();}
-function saveB(keys){const d={};keys.forEach((k,i)=>{const n=iv('bn'+i),rr=iv('br'+i);if(n!=null||rr!=null)d[k]={n,r:rr};});cur.doses=d;cur.mt=Date.now();saveDB();closeSheet();toast('Mis à jour');refreshCurrent();}
+function saveG(){var _pgEl=document.getElementById('e-pg');if(_pgEl){cur.pg=(_pgEl.value||'').trim();if(cur.pg){state.lastPg=cur.pg;try{localStorage.setItem('pepins_lastpg',cur.pg);}catch(e){}}}cur.prev=iv('e-prev');cur.eff=iv('e-eff');cur.rep=iv('e-rep');cur.regr=iv('e-regr');cur.rep2=iv('e-rep2');cur.invendus=iv('e-inv');cur.rupture=document.getElementById('e-rup').value||null;cur.mt=Date.now();saveDB();closeSheet();_recAck('Mis à jour ✓ (synchronisé)');refreshCurrent();}
+function saveB(keys){const d={};keys.forEach((k,i)=>{const n=iv('bn'+i),rr=iv('br'+i);if(n!=null||rr!=null)d[k]={n,r:rr};});cur.doses=d;cur.mt=Date.now();saveDB();closeSheet();_recAck('Mis à jour ✓ (synchronisé)');refreshCurrent();}
 function delRec(){var removed=cur;state.records=state.records.filter(r=>r.id!==cur.id);saveDB();closeSheet();refreshCurrent();toastUndo('Supprimé',function(){if(removed){state.records.push(removed);saveDB();refreshCurrent();}});}
 function refreshCurrent(){var _sc=document.querySelector('.scroll');var _y=_sc?_sc.scrollTop:0;const on=document.querySelector('.view.on').id.replace('v-','');show(on);try{if(_sc&&_y)_sc.scrollTop=_y;}catch(e){}}
 
@@ -1242,7 +1242,7 @@ function sheetSemis(){const r=cur;
   const upd=()=>{const t={...r,sem:iv('e-sem'),lev:iv('e-lev')};$('#scalc').innerHTML=`<div class="mrow"><span>Taux de levée</span><b>${shw(tauxLevee(t),1)}</b></div><div class="mrow"><span>Levées</span><b>${shw(iv('e-lev'))}</b></div>`;};
   upd();['e-sem','e-lev'].forEach(id=>document.getElementById(id).addEventListener('input',upd));
 }
-function saveS(){cur.sem=iv('e-sem');cur.lev=iv('e-lev');cur.mt=Date.now();saveDB();closeSheet();toast('Mis à jour');refreshCurrent();}
+function saveS(){cur.sem=iv('e-sem');cur.lev=iv('e-lev');cur.mt=Date.now();saveDB();closeSheet();_recAck('Mis à jour ✓ (synchronisé)');refreshCurrent();}
 
 // ---- RENOMMAGE variété / espèce (par l'utilisateur) ----
 function renameBlock(r){return `<details style="margin:2px 0 10px"><summary style="cursor:pointer;color:#3f7350;font-size:13px;font-weight:600">✎ Modifier le nom / l'espèce</summary>
@@ -3646,8 +3646,20 @@ function _fbUpsertRecord(id,rec){
 function _fbRecordEvent(snap,removed){
   var id=snap.key,changed=false;
   if(removed){changed=_fbUpsertRecord(id,null);delete _fbLast[id];}
-  else{var js=snap.val();if(_fbLast[id]===js)return;var rec=null;try{rec=JSON.parse(js);}catch(e){return;}if(!rec)return;changed=_fbUpsertRecord(id,rec);_fbLast[id]=js;}
+  else{var js=snap.val();if(_fbLast[id]===js)return;var rec=null;try{rec=JSON.parse(js);}catch(e){return;}if(!rec)return;
+    var _loc=null;for(var _i=0;_i<(state.records||[]).length;_i++){if(state.records[_i]&&state.records[_i].id===id){_loc=state.records[_i];break;}}
+    if(_loc&&((+_loc.mt)||0)>((+rec.mt)||0)){_fbLast[id]=js;setTimeout(function(){try{fbSyncRecords();}catch(e){}},300);return;} // la version locale est plus récente : on la garde et on la renvoie
+    changed=_fbUpsertRecord(id,rec);_fbLast[id]=js;}
   if(changed){try{localStorage.setItem(KEY,JSON.stringify(state.records));}catch(e){}_fbRenderSoon();}
+}
+// File d'attente des fiches pas encore confirmées par le cloud (petite, enregistrée à part) : survit à la fermeture de l'appli.
+function _recOutbox(){try{return JSON.parse(localStorage.getItem('pepins_rec_outbox')||'{}')||{};}catch(e){return {};}}
+function _recOutboxSave(o){try{if(Object.keys(o).length)localStorage.setItem('pepins_rec_outbox',JSON.stringify(o));else localStorage.removeItem('pepins_rec_outbox');}catch(e){}}
+function _recAck(okMsg){ // confirme à l'utilisateur que la modif est bien arrivée dans le cloud
+  var t0=Date.now();(function chk(){var n=Object.keys(_recOutbox()).length;
+    if(!n){toast(okMsg||'Enregistré ✓ (synchronisé)');return;}
+    if(Date.now()-t0>8000){toast('⚠ Enregistré sur ce téléphone, envoi en attente (réseau). Il partira tout seul à la prochaine connexion.');return;}
+    setTimeout(chk,400);})();
 }
 function fbSyncRecords(){
   if(!_fbdb){_fbPending['records']=1;return Promise.resolve();}
@@ -3656,7 +3668,13 @@ function fbSyncRecords(){
   for(id in cur){if(_fbLast[id]!==cur[id]){upd['records/'+id]=cur[id];n++;}}
   for(id in _fbLast){if(!(id in cur)){upd['records/'+id]=null;n++;}}
   _fbLast=cur;
-  if(n){try{return _fbdb.ref().update(upd).then(function(){try{_cloudDot();}catch(e){}});}catch(e){}}
+  if(n){
+    var ob=_recOutbox();for(var p in upd){ob[p.slice(8)]=upd[p];}_recOutboxSave(ob);
+    try{return _fbdb.ref().update(upd).then(function(){
+      var o2=_recOutbox();for(var p2 in upd){var k2=p2.slice(8);if(o2[k2]===upd[p2])delete o2[k2];}_recOutboxSave(o2);
+      try{_cloudDot();}catch(e){}
+    });}catch(e){}
+  }
   return Promise.resolve();
 }
 // ===== SYNCHRO DES VENTES "UNE PAR UNE" (csales/<id>) — canal fiable, comme les fiches =====
@@ -3759,6 +3777,11 @@ async function fbInit(){
         _fbLast[id]=fbMap[id];
       });
       (state.records||[]).forEach(function(r){if(r&&r.id&&!seen[r.id])merged.push(r);});
+      // modifs restées en attente (appli fermée avant l'envoi, ou mémoire du téléphone pleine) : elles priment si plus récentes
+      try{var _ob=_recOutbox();Object.keys(_ob).forEach(function(id){var js=_ob[id];var orec=null;if(js!==null){try{orec=JSON.parse(js);}catch(e){return;}}
+        var fr=null;try{fr=fbMap[id]?JSON.parse(fbMap[id]):null;}catch(e){}
+        if(orec===null){merged=merged.filter(function(x){return x.id!==id;});return;}
+        if(!fr||((+orec.mt)||0)>=((+fr.mt)||0)){var j=-1;for(var q=0;q<merged.length;q++){if(merged[q].id===id){j=q;break;}}if(j>=0)merged[j]=orec;else merged.unshift(orec);}});}catch(e){}
       state.records=merged;try{localStorage.setItem(KEY,JSON.stringify(state.records));}catch(e){}
     }catch(e){}
     _fbRenderSoon();
