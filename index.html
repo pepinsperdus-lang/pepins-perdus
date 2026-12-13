@@ -466,7 +466,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.147';
+const APP_VERSION='2026.148';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -3647,12 +3647,14 @@ function _fbRecordEvent(snap,removed){
   var id=snap.key,changed=false;
   if(removed){changed=_fbUpsertRecord(id,null);delete _fbLast[id];}
   else{var js=snap.val();if(_fbLast[id]===js)return;var rec=null;try{rec=JSON.parse(js);}catch(e){return;}if(!rec)return;
+    var _t=_RDEL[id];if(_t&&((+rec.mt)||0)<=_t){_fbLast[id]=js;try{var _u={};_u['records/'+id]=null;_fbdb.ref().update(_u);}catch(e){}return;} // fiche supprimée qui revient d'un vieil appareil : on la re-supprime
     var _loc=null;for(var _i=0;_i<(state.records||[]).length;_i++){if(state.records[_i]&&state.records[_i].id===id){_loc=state.records[_i];break;}}
     if(_loc&&((+_loc.mt)||0)>((+rec.mt)||0)){_fbLast[id]=js;setTimeout(function(){try{fbSyncRecords();}catch(e){}},300);return;} // la version locale est plus récente : on la garde et on la renvoie
     changed=_fbUpsertRecord(id,rec);_fbLast[id]=js;}
   if(changed){try{localStorage.setItem(KEY,JSON.stringify(state.records));}catch(e){}_fbRenderSoon();}
 }
 // File d'attente des fiches pas encore confirmées par le cloud (petite, enregistrée à part) : survit à la fermeture de l'appli.
+var _RDEL={};
 function _recOutbox(){try{return JSON.parse(localStorage.getItem('pepins_rec_outbox')||'{}')||{};}catch(e){return {};}}
 function _recOutboxSave(o){try{if(Object.keys(o).length)localStorage.setItem('pepins_rec_outbox',JSON.stringify(o));else localStorage.removeItem('pepins_rec_outbox');}catch(e){}}
 function _recAck(okMsg){ // confirme à l'utilisateur que la modif est bien arrivée dans le cloud
@@ -3670,6 +3672,8 @@ function fbSyncRecords(){
   _fbLast=cur;
   if(n){
     var ob=_recOutbox();for(var p in upd){ob[p.slice(8)]=upd[p];}_recOutboxSave(ob);
+    // pierres tombales : une fiche supprimée ne peut plus être ré-envoyée par un appareil qui l'avait encore
+    var _now2=Date.now();Object.keys(upd).forEach(function(p){var k=p.slice(8);if(upd[p]===null){upd['rdeleted/'+k]=_now2;_RDEL[k]=_now2;}else if(_RDEL[k]){upd['rdeleted/'+k]=null;delete _RDEL[k];}});
     try{return _fbdb.ref().update(upd).then(function(){
       var o2=_recOutbox();for(var p2 in upd){var k2=p2.slice(8);if(o2[k2]===upd[p2])delete o2[k2];}_recOutboxSave(o2);
       try{_cloudDot();}catch(e){}
@@ -3769,6 +3773,7 @@ async function fbInit(){
     // 2) FICHES (records) : réconciliation initiale (si elle échoue, l'écoute ci-dessous rattrape).
     try{
       var snap=await _fbdb.ref('records').get();var fbMap=snap.val()||{};
+      try{var _rs=await _fbdb.ref('rdeleted').get();_RDEL=_rs.val()||{};}catch(e){}
       var byId={};(state.records||[]).forEach(function(r){if(r&&r.id)byId[r.id]=r;});
       var merged=[],seen={};
       Object.keys(fbMap).forEach(function(id){
@@ -3776,7 +3781,11 @@ async function fbInit(){
         var lrec=byId[id];merged.push((lrec&&(lrec.mt||0)>(frec.mt||0))?lrec:frec);
         _fbLast[id]=fbMap[id];
       });
-      (state.records||[]).forEach(function(r){if(r&&r.id&&!seen[r.id])merged.push(r);});
+      // fiche présente seulement sur ce téléphone : on la garde UNIQUEMENT si elle attend d'être envoyée
+      // (sinon c'est qu'elle a été supprimée ailleurs : on ne la fait pas revenir)
+      var _obx=_recOutbox();
+      (state.records||[]).forEach(function(r){if(r&&r.id&&!seen[r.id]&&(r.id in _obx)&&_obx[r.id]!==null&&!_RDEL[r.id])merged.push(r);});
+      merged=merged.filter(function(r){var t=_RDEL[r.id];return !(t&&((+r.mt)||0)<=t);});
       // modifs restées en attente (appli fermée avant l'envoi, ou mémoire du téléphone pleine) : elles priment si plus récentes
       try{var _ob=_recOutbox();Object.keys(_ob).forEach(function(id){var js=_ob[id];var orec=null;if(js!==null){try{orec=JSON.parse(js);}catch(e){return;}}
         var fr=null;try{fr=fbMap[id]?JSON.parse(fbMap[id]):null;}catch(e){}
@@ -3787,6 +3796,9 @@ async function fbInit(){
     _fbRenderSoon();
     // 3) écoute temps réel des fiches
     try{
+      try{var rdl=_fbdb.ref('rdeleted');var _rdh=function(s){var id=s.key,t=s.val();if(!t)return;_RDEL[id]=t;var r=null;for(var i=0;i<(state.records||[]).length;i++){if(state.records[i].id===id){r=state.records[i];break;}}
+        if(r&&((+r.mt)||0)<=t){_fbUpsertRecord(id,null);delete _fbLast[id];try{localStorage.setItem(KEY,JSON.stringify(state.records));}catch(e){}_fbRenderSoon();}};
+        rdl.on('child_added',_rdh);rdl.on('child_changed',_rdh);rdl.on('child_removed',function(s){delete _RDEL[s.key];});}catch(e){}
       var rr=_fbdb.ref('records');
       rr.on('child_added',function(s){_fbRecordEvent(s,false);});
       rr.on('child_changed',function(s){_fbRecordEvent(s,false);});
