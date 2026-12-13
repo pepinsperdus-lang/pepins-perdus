@@ -381,23 +381,12 @@ select.inp{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.
       </div>
 
       <div id="caisse-sub-comptage" hidden>
-        <p class="dsub">Ta caisse en un coup d'&oelig;il : combien d'esp&egrave;ces tu dois avoir, tes d&eacute;p&ocirc;ts, et le comptage.</p>
-        <div class="kgrid" id="fond-kpi"></div>
-        <div class="card" id="fond-solde" style="margin-top:10px"></div>
-        <div class="sec" style="margin-top:16px">Recettes par moyen de paiement</div>
-        <div class="card" id="fond-recettes"></div>
-        <div class="sec" style="margin-top:16px">Sorties &amp; d&eacute;p&ocirc;ts (banque, achats&hellip;)</div>
-        <div class="card" id="fond-sorties"></div>
-        <div class="sec" style="margin-top:16px">Faire un comptage (billets &amp; pi&egrave;ces)</div>
-        <div class="card" id="fond-grid"></div>
-        <div class="card" id="fond-recon" style="margin-top:10px"></div>
-        <button class="save" style="margin-top:12px" onclick="fondSaveCount()">Enregistrer le comptage</button>
-        <div class="sec" style="margin-top:18px">Base de caisse</div>
-        <div class="card" id="fond-base"></div>
-        <div class="sec" style="margin-top:18px">Nettoyage des esp&egrave;ces</div>
-        <div class="card" id="fond-clearcash"></div>
-        <div class="sec" style="margin-top:18px">Historique des comptages</div>
-        <div class="card" id="fond-hist"></div>
+        <p class="dsub">Comme une vraie caisse : la caisse est <b>ouverte</b> avec un fond, tu notes les mouvements d'esp&egrave;ces, puis tu la <b>cl&ocirc;tures</b> (ticket Z) en comptant le tiroir, la CB et les ch&egrave;ques.</p>
+        <div id="z-main"></div>
+        <div class="sec" style="margin-top:18px">Historique des cl&ocirc;tures (tickets Z)</div>
+        <div class="card" id="z-hist"></div>
+        <div class="sec" style="margin-top:18px">Archive (ancien syst&egrave;me de comptage)</div>
+        <div class="card" id="z-archive"></div>
       </div>
     </section>
 
@@ -477,7 +466,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.145';
+const APP_VERSION='2026.146';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -2508,7 +2497,194 @@ function sortieDel(id){
   CAISSE.sorties=(CAISSE.sorties||[]).filter(function(s){return s.id!==id;});
   saveCaisse();try{renderFond();}catch(e){}toast('Sortie supprimée');
 }
+
+// ====================== CAISSE : OUVERTURE / MOUVEMENTS / CLÔTURE (ticket Z) ======================
+// Règle unique : espèces attendues = fond d'ouverture + ventes espèces − sorties + apports (sur la session).
+// Les sessions s'enchaînent : la clôture ouvre automatiquement la suivante avec le fond laissé dans le tiroir.
+function _r2(x){return Math.round(((+x)||0)*100)/100;}
+function zSessions(){return (CAISSE.sessions||[]).filter(function(x){return x&&x.id&&!((CAISSE.deletedZ||{})[x.id]);});}
+function zCur(){return zSessions().filter(function(x){return !x.closeTs;}).sort(function(a,b){return b.openTs-a.openTs;})[0]||null;}
+function zClosed(){return zSessions().filter(function(x){return x.closeTs;}).sort(function(a,b){return b.closeTs-a.closeTs;});}
+function zSales(a,b){return (CAISSE.sales||[]).filter(function(x){return x&&!x.void&&x.ts>=a&&(b==null||x.ts<b);});}
+function zTot(sales){var o={espece:0,cb:0,cheque:0,vir:0,n:sales.length,total:0};sales.forEach(function(x){var m=_saleModes(x);o.espece+=m.espece;o.cb+=m.cb;o.cheque+=m.cheque;o.vir+=m.vir;});['espece','cb','cheque','vir'].forEach(function(k){o[k]=_r2(o[k]);});o.total=_r2(o.espece+o.cb+o.cheque+o.vir);return o;}
+function zMvts(sid){var d=CAISSE.deletedM||{};return (CAISSE.mvts||[]).filter(function(m){return m&&m.sid===sid&&!d[m.id];}).sort(function(a,b){return a.ts-b.ts;});}
+function zMvtSum(sid){var o={out:0,inn:0};zMvts(sid).forEach(function(m){if(m.type==='in')o.inn+=(+m.amount)||0;else o.out+=(+m.amount)||0;});o.out=_r2(o.out);o.inn=_r2(o.inn);return o;}
+function zCalc(sess,endTs){var t=zTot(zSales(sess.openTs,endTs));var mv=zMvtSum(sess.id);return {t:t,mv:mv,cashExp:_r2((+sess.openFond||0)+t.espece-mv.out+mv.inn)};}
+function zDT(ts){var d=new Date(ts);return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear()+' '+('0'+d.getHours()).slice(-2)+'h'+('0'+d.getMinutes()).slice(-2);}
+function zEc(x){x=_r2(x);return '<b style="color:'+fondEcartCol(x)+'">'+(x>0?'+':'')+ceur(x)+'</b>';}
+function zPush(){ // enregistrement immédiat (local + cloud), sans attendre l'envoi groupé de la caisse
+  try{_persistCaisse();}catch(e){}
+  try{if(_fbdb){_fbTxMerge('caisse',CAISSE);}else{cloudPush('caisse',CAISSE);}}catch(e){try{cloudPush('caisse',CAISSE);}catch(_){}}
+}
+function _zTouch(x){x.upd=Date.now();return x;}
+// ---- ouverture (première fois) ----
+function zStartOpen(){
+  var last=(CAISSE.counts||[]).slice().sort(function(a,b){return b.ts-a.ts;})[0]||null;
+  var ts=last?last.ts:Date.now();var amt=last?_r2(last.total):0;
+  var d=new Date(ts);var dtv=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)+'T'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
+  $('#sheetbody').innerHTML='<div class="grab"></div>'
+    +'<h2 style="font-size:20px;margin:0 0 2px">Ouvrir la caisse</h2>'
+    +'<p class="dsub">Le fond de caisse = les esp&egrave;ces dans le tiroir au moment de l\'ouverture. Toutes les ventes &agrave; partir de l\'heure choisie seront dans cette session.</p>'
+    +(last?'<p class="hint">Propos&eacute; : ton dernier comptage ('+ceur(last.total)+' le '+zDT(last.ts)+'), pour que les ventes faites depuis soient prises en compte.</p>':'')
+    +'<div class="sec" style="margin-top:12px">Fond de caisse (esp&egrave;ces dans le tiroir)</div>'
+    +'<div class="card"><input id="zo-amt" inputmode="decimal" class="inp" style="text-align:right" value="'+String(amt).replace('.',',')+'"> €</div>'
+    +'<div class="sec" style="margin-top:12px">Ouverte depuis</div>'
+    +'<div class="card"><input id="zo-dt" type="datetime-local" class="inp" value="'+dtv+'"></div>'
+    +'<button class="save" style="margin-top:12px" onclick="zStartDo()">Ouvrir la caisse</button>';
+  $('#ov').classList.add('show');
+}
+function zStartDo(){
+  if(zCur()){closeSheet();renderFond();return;}
+  var a=_num((document.getElementById('zo-amt')||{}).value);var t=Date.parse((document.getElementById('zo-dt')||{}).value||'');if(isNaN(t))t=Date.now();
+  CAISSE.sessions=CAISSE.sessions||[];CAISSE.sessions.push(_zTouch({id:uid(),openTs:t,openFond:_r2(a),openBy:'ouverture'}));
+  zPush();closeSheet();renderFond();toast('Caisse ouverte · fond '+ceur(a));
+}
+function zFondEdit(){
+  var c=zCur();if(!c)return;
+  var v=window.prompt('Corriger le fond d\'ouverture (espèces dans le tiroir à l\'ouverture) :',String(c.openFond).replace('.',','));if(v==null)return;
+  var n=_num(v);c.openFond=n;_zTouch(c);zPush();renderFond();toast('Fond d\'ouverture : '+ceur(n));
+}
+// ---- mouvements d'espèces ----
+function zMvtOpen(type){
+  var c=zCur();if(!c){toast('Ouvre d\'abord la caisse');return;}
+  var out=type!=='in';
+  $('#sheetbody').innerHTML='<div class="grab"></div>'
+    +'<h2 style="font-size:20px;margin:0 0 2px">'+(out?'Sortie d\'esp&egrave;ces':'Apport d\'esp&egrave;ces')+'</h2>'
+    +'<p class="dsub">'+(out?'D&eacute;p&ocirc;t en banque, achat pay&eacute; en liquide, retrait&hellip; L\'argent SORT du tiroir.':'Ajout de monnaie, rembours&eacute; par quelqu\'un&hellip; L\'argent ENTRE dans le tiroir (hors vente).')+'</p>'
+    +'<div class="sec" style="margin-top:12px">Montant</div>'
+    +'<div class="card"><input id="zm-amt" inputmode="decimal" class="inp" style="text-align:right" placeholder="0"> €</div>'
+    +'<div class="sec" style="margin-top:12px">Motif</div>'
+    +'<div class="card"><input id="zm-note" class="inp" placeholder="'+(out?'ex. dépôt banque, achat sacs…':'ex. monnaie ajoutée')+'"></div>'
+    +'<button class="save" style="margin-top:12px" onclick="zMvtDo(\''+(out?'out':'in')+'\')">Enregistrer</button>';
+  $('#ov').classList.add('show');setTimeout(function(){var e=document.getElementById('zm-amt');if(e)e.focus();},80);
+}
+function zMvtDo(type){
+  var c=zCur();if(!c)return;var a=_num((document.getElementById('zm-amt')||{}).value);if(a<=0){toast('Montant invalide');return;}
+  var note=((document.getElementById('zm-note')||{}).value||'').trim();
+  CAISSE.mvts=CAISSE.mvts||[];CAISSE.mvts.push(_zTouch({id:uid(),sid:c.id,ts:Date.now(),type:type,amount:a,note:note}));
+  zPush();closeSheet();renderFond();toast((type==='in'?'Apport':'Sortie')+' enregistré(e) : '+ceur(a));
+}
+function zMvtDel(id){
+  var m=(CAISSE.mvts||[]).filter(function(x){return x.id===id;})[0];if(!m)return;
+  if(!window.confirm('Supprimer ce mouvement de '+ceur(m.amount)+' ?'))return;
+  CAISSE.deletedM=CAISSE.deletedM||{};CAISSE.deletedM[id]=Date.now();zPush();renderFond();toast('Mouvement supprimé');
+}
+// ---- clôture ----
+function zCloseOpen(){
+  var c=zCur();if(!c)return;state.zDraft={};
+  var k=zCalc(c,null);
+  var grid=FOND_DENOMS.map(function(v){return '<div class="ent" style="gap:8px;align-items:center;padding:6px 0"><div class="m" style="flex:1"><b>'+fondLabel(v)+'</b></div>'
+    +'<input inputmode="numeric" placeholder="0" oninput="zDen('+v+',this.value)" style="width:64px;text-align:center;padding:8px;border:1px solid #dfe3d8;border-radius:8px;font-size:16px">'
+    +'<b id="zd-'+_cdk(v)+'" style="width:82px;text-align:right;color:var(--muted)">0 €</b></div>';}).join('');
+  $('#sheetbody').innerHTML='<div class="grab"></div>'
+    +'<h2 style="font-size:20px;margin:0 0 2px">Cl&ocirc;turer la caisse (ticket Z)</h2>'
+    +'<p class="dsub">Session ouverte le '+zDT(c.openTs)+' · '+k.t.n+' ticket'+(k.t.n>1?'s':'')+' · '+ceur(k.t.total)+'</p>'
+    +'<div class="sec" style="margin-top:12px">1. Compte les esp&egrave;ces du tiroir</div>'
+    +'<div class="card">'+grid+'<div class="mrow" style="font-size:17px;font-weight:700;margin-top:6px"><span>Esp&egrave;ces compt&eacute;es</span><b id="zc-cash">0 €</b></div></div>'
+    +'<div class="sec" style="margin-top:12px">2. Total CB du TPE (ticket de fin de journ&eacute;e)</div>'
+    +'<div class="card"><input id="zc-cb" inputmode="decimal" class="inp" style="text-align:right" placeholder="0" oninput="zCloseRefresh()"> €</div>'
+    +'<div class="sec" style="margin-top:12px">3. Ch&egrave;ques dans le tiroir</div>'
+    +'<div class="card"><div style="display:flex;gap:8px"><input id="zc-chn" inputmode="numeric" class="inp" placeholder="Nombre" style="flex:1" oninput="zCloseRefresh()"><input id="zc-ch" inputmode="decimal" class="inp" placeholder="Total €" style="flex:2;text-align:right" oninput="zCloseRefresh()"></div></div>'
+    +'<div class="sec" style="margin-top:12px">R&eacute;sultat</div>'
+    +'<div class="card" id="zc-table"></div>'
+    +'<div class="sec" style="margin-top:12px">4. Ce que tu retires du tiroir maintenant (d&eacute;p&ocirc;t banque&hellip;)</div>'
+    +'<div class="card"><input id="zc-dep" inputmode="decimal" class="inp" style="text-align:right" placeholder="0" oninput="zCloseRefresh()"> €<div class="mrow" style="margin-top:8px;font-weight:700"><span>Fond laiss&eacute; pour la suite</span><b id="zc-keep">0 €</b></div><div class="hint" style="margin-top:4px">La caisse suivante s\'ouvre automatiquement avec ce fond.</div></div>'
+    +'<div class="sec" style="margin-top:12px">Note (facultatif)</div>'
+    +'<div class="card"><input id="zc-note" class="inp" placeholder="ex. erreur de rendu de monnaie"></div>'
+    +'<button class="save" style="margin-top:12px" onclick="zCloseDo()">Valider la cl&ocirc;ture</button>';
+  $('#ov').classList.add('show');zCloseRefresh();
+}
+function zDen(v,q){if(!state.zDraft)state.zDraft={};q=parseInt(q,10);if(isNaN(q)||q<0)q=0;state.zDraft[v]=q;var el=document.getElementById('zd-'+_cdk(v));if(el)el.textContent=ceur(Math.round(v*100)*q/100);zCloseRefresh();}
+function _zCloseVals(){var c=zCur();var k=zCalc(c,null);var g=function(id){return _num((document.getElementById(id)||{}).value);};
+  var cash=_r2(_sumDenoms(state.zDraft||{}));var cb=g('zc-cb'),ch=g('zc-ch'),chn=parseInt((document.getElementById('zc-chn')||{}).value||'0',10)||0,dep=g('zc-dep');
+  return {c:c,k:k,cash:cash,cb:cb,ch:ch,chn:chn,dep:dep,keep:_r2(cash-dep)};}
+function zCloseRefresh(){
+  var v=_zCloseVals();if(!v.c)return;var k=v.k;
+  var row=function(lbl,exp,cnt){return '<tr><td style="padding:5px 0">'+lbl+'</td><td style="text-align:right">'+ceur(exp)+'</td><td style="text-align:right">'+(cnt==null?'—':ceur(cnt))+'</td><td style="text-align:right">'+(cnt==null?'':zEc(cnt-exp))+'</td></tr>';};
+  var t=document.getElementById('zc-table');
+  if(t)t.innerHTML='<table style="width:100%;border-collapse:collapse;font-size:14px"><tr style="color:var(--muted);font-size:12px"><td></td><td style="text-align:right">Attendu</td><td style="text-align:right">Compt&eacute;</td><td style="text-align:right">&Eacute;cart</td></tr>'
+    +row('Esp&egrave;ces',k.cashExp,v.cash)+row('Carte (CB)',k.t.cb,v.cb)+row('Ch&egrave;ques',k.t.cheque,v.ch)
+    +(k.t.vir>0.005?row('Virement',k.t.vir,null):'')+'</table>'
+    +'<div class="hint" style="margin-top:6px">Esp&egrave;ces attendues = fond '+ceur(v.c.openFond)+' + ventes esp&egrave;ces '+ceur(k.t.espece)+' − sorties '+ceur(k.mv.out)+' + apports '+ceur(k.mv.inn)+'.</div>';
+  var e=document.getElementById('zc-cash');if(e)e.textContent=ceur(v.cash);
+  var kp=document.getElementById('zc-keep');if(kp){kp.textContent=ceur(v.keep);kp.style.color=v.keep<0?'#b0512c':'';}
+}
+function zCloseDo(){
+  var v=_zCloseVals();if(!v.c)return;if(v.keep<0){toast('Le dépôt dépasse les espèces comptées');return;}
+  var k=v.k;var ec=_r2(v.cash-k.cashExp);
+  if(!window.confirm('Clôturer la caisse ?\n\nEspèces comptées '+ceur(v.cash)+' (écart '+(ec>0?'+':'')+ceur(ec)+')\nCB '+ceur(v.cb)+' · Chèques '+ceur(v.ch)+'\nFond laissé : '+ceur(v.keep)+'\n\nLe ticket Z sera figé.'))return;
+  var now=Date.now();var c=v.c;
+  var no=zClosed().reduce(function(m,x){return Math.max(m,x.zNo||0);},0)+1;
+  c.closeTs=now;c.zNo=no;
+  c.z={sales:k.t,mv:k.mv,expected:{espece:k.cashExp,cb:k.t.cb,cheque:k.t.cheque,vir:k.t.vir},
+       counted:{espece:v.cash,cb:v.cb,cheque:v.ch,chequeN:v.chn,denoms:Object.assign({},state.zDraft||{})},
+       ecart:{espece:ec,cb:_r2(v.cb-k.t.cb),cheque:_r2(v.ch-k.t.cheque)},depot:v.dep,keep:v.keep,
+       note:((document.getElementById('zc-note')||{}).value||'').trim()};
+  _zTouch(c);
+  CAISSE.sessions.push(_zTouch({id:uid(),openTs:now,openFond:v.keep,openBy:'Z'+no}));
+  state.zDraft={};zPush();closeSheet();renderFond();toast('Ticket Z n°'+no+' enregistré · caisse rouverte avec '+ceur(v.keep));
+}
+// ---- consultation d'un Z ----
+function zOpen(id){
+  var c=zSessions().filter(function(x){return x.id===id;})[0];if(!c||!c.z)return;var z=c.z;
+  var live=zTot(zSales(c.openTs,c.closeTs));var diff=Math.abs(live.total-z.sales.total)>0.005;
+  var tks=zSales(c.openTs,c.closeTs).sort(function(a,b){return a.ts-b.ts;});
+  var mv=zMvts(c.id);
+  var row=function(lbl,exp,cnt,ec){return '<tr><td style="padding:5px 0">'+lbl+'</td><td style="text-align:right">'+ceur(exp)+'</td><td style="text-align:right">'+(cnt==null?'—':ceur(cnt))+'</td><td style="text-align:right">'+(ec==null?'':zEc(ec))+'</td></tr>';};
+  $('#sheetbody').innerHTML='<div class="grab"></div>'
+    +'<h2 style="font-size:20px;margin:0 0 2px">Ticket Z n°'+c.zNo+'</h2>'
+    +'<p class="dsub">Du '+zDT(c.openTs)+' au '+zDT(c.closeTs)+'</p>'
+    +'<div class="card"><div class="mrow"><span>Tickets</span><b>'+z.sales.n+'</b></div><div class="mrow" style="font-weight:700"><span>Chiffre d\'affaires TTC</span><b>'+ceur(z.sales.total)+'</b></div>'
+    +'<div class="mrow"><span>dont esp&egrave;ces</span><b>'+ceur(z.sales.espece)+'</b></div><div class="mrow"><span>dont CB</span><b>'+ceur(z.sales.cb)+'</b></div><div class="mrow"><span>dont ch&egrave;ques</span><b>'+ceur(z.sales.cheque)+'</b></div>'+(z.sales.vir>0.005?'<div class="mrow"><span>dont virement</span><b>'+ceur(z.sales.vir)+'</b></div>':'')+'</div>'
+    +'<div class="sec" style="margin-top:12px">Contr&ocirc;le</div><div class="card"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr style="color:var(--muted);font-size:12px"><td></td><td style="text-align:right">Attendu</td><td style="text-align:right">Compt&eacute;</td><td style="text-align:right">&Eacute;cart</td></tr>'
+    +row('Esp&egrave;ces',z.expected.espece,z.counted.espece,z.ecart.espece)+row('Carte (CB)',z.expected.cb,z.counted.cb,z.ecart.cb)+row('Ch&egrave;ques'+(z.counted.chequeN?' ('+z.counted.chequeN+')':''),z.expected.cheque,z.counted.cheque,z.ecart.cheque)+'</table>'
+    +'<div class="hint" style="margin-top:6px">Esp&egrave;ces attendues = fond '+ceur(c.openFond)+' + ventes esp&egrave;ces '+ceur(z.sales.espece)+' − sorties '+ceur(z.mv.out)+' + apports '+ceur(z.mv.inn)+'.</div></div>'
+    +'<div class="sec" style="margin-top:12px">Esp&egrave;ces</div><div class="card"><div class="mrow"><span>Fond d\'ouverture</span><b>'+ceur(c.openFond)+'</b></div>'
+    +mv.map(function(m){return '<div class="mrow"><span>'+(m.type==='in'?'+ Apport':'− Sortie')+' · '+zDT(m.ts)+(m.note?' · '+esc(m.note):'')+'</span><b>'+ceur(m.amount)+'</b></div>';}).join('')
+    +'<div class="mrow"><span>Retir&eacute; &agrave; la cl&ocirc;ture</span><b>'+ceur(z.depot)+'</b></div><div class="mrow" style="font-weight:700"><span>Fond laiss&eacute;</span><b>'+ceur(z.keep)+'</b></div></div>'
+    +(diff?'<p class="hint" style="color:#8a6d1f;margin-top:8px">⚠ Les tickets de cette p&eacute;riode ont chang&eacute; depuis la cl&ocirc;ture : total actuel '+ceur(live.total)+' (esp&egrave;ces '+ceur(live.espece)+', CB '+ceur(live.cb)+', ch&egrave;ques '+ceur(live.cheque)+'). Le Z reste tel qu\'il a &eacute;t&eacute; valid&eacute;.</p>':'')
+    +'<div class="sec" style="margin-top:12px">Note</div><div class="card"><input id="zn-note" class="inp" value="'+esc(z.note||'')+'" placeholder="Ajouter une note"><button class="ghost" style="margin-top:8px" onclick="zNoteSave(\''+c.id+'\')">Enregistrer la note</button></div>'
+    +'<div class="sec" style="margin-top:12px">Les '+tks.length+' tickets</div><div class="card">'+(tks.length?tks.map(function(x){return '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #f0f2ec;font-size:12.5px;cursor:pointer" onclick="ticketOpen(\''+x.id+'\')"><span style="flex:1;min-width:0">'+fondDate(x.ts)+' · '+esc(_salePayLabel(x))+'</span><b style="flex:none">'+ceur(x.total)+'</b></div>';}).join(''):'<p class="hint">Aucun ticket.</p>')+'</div>';
+  $('#ov').classList.add('show');
+}
+function zNoteSave(id){var c=zSessions().filter(function(x){return x.id===id;})[0];if(!c||!c.z)return;c.z.note=((document.getElementById('zn-note')||{}).value||'').trim();_zTouch(c);zPush();toast('Note enregistrée');}
+// ---- rendu de l'onglet ----
 function renderFond(){
+  var main=document.getElementById('z-main');var hist=document.getElementById('z-hist');var arch=document.getElementById('z-archive');if(!main)return;
+  var c=zCur();
+  if(!c){
+    main.innerHTML='<div class="card" style="text-align:center;padding:18px"><div style="font-size:15px;margin-bottom:6px"><b>La caisse n\'est pas ouverte</b></div><p class="hint" style="margin:0 0 12px">Compte les esp&egrave;ces du tiroir et ouvre la caisse pour commencer.</p><button class="save" style="margin:0" onclick="zStartOpen()">Ouvrir la caisse</button></div>';
+  }else{
+    var k=zCalc(c,null);var mv=zMvts(c.id);
+    main.innerHTML='<div class="kgrid"><div class="kpi hero"><div class="n">'+ceur(k.cashExp)+'</div><div class="l">esp&egrave;ces attendues dans le tiroir</div></div>'
+      +'<div class="kpi"><div class="n">'+ceur(k.t.total)+'</div><div class="l">'+k.t.n+' ticket'+(k.t.n>1?'s':'')+' depuis l\'ouverture</div></div></div>'
+      +'<div class="card" style="margin-top:10px"><div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">Caisse ouverte le '+zDT(c.openTs)+(c.openBy&&c.openBy!=='ouverture'?' (apr&egrave;s le '+esc(c.openBy)+')':'')+'</div>'
+        +'<div class="mrow"><span>Fond d\'ouverture <span style="color:#3f7350;cursor:pointer;font-size:12px" onclick="zFondEdit()">corriger</span></span><b>'+ceur(c.openFond)+'</b></div>'
+        +'<div class="mrow"><span>+ Ventes en esp&egrave;ces</span><b>'+ceur(k.t.espece)+'</b></div>'
+        +'<div class="mrow"><span>− Sorties</span><b>'+ceur(k.mv.out)+'</b></div>'
+        +'<div class="mrow"><span>+ Apports</span><b>'+ceur(k.mv.inn)+'</b></div>'
+        +'<div class="mrow" style="font-size:17px;font-weight:700;border-top:1px solid #eef1ea;padding-top:6px;margin-top:4px"><span>= Esp&egrave;ces attendues</span><b>'+ceur(k.cashExp)+'</b></div>'
+        +'<div class="mrow" style="margin-top:8px"><span>Carte (CB)</span><b>'+ceur(k.t.cb)+'</b></div>'
+        +'<div class="mrow"><span>Ch&egrave;ques</span><b>'+ceur(k.t.cheque)+'</b></div>'
+        +(k.t.vir>0.005?'<div class="mrow"><span>Virement</span><b>'+ceur(k.t.vir)+'</b></div>':'')
+      +'</div>'
+      +'<div class="sec" style="margin-top:14px">Mouvements d\'esp&egrave;ces</div>'
+      +'<div class="card"><div style="display:flex;gap:8px;margin-bottom:'+(mv.length?'10':'0')+'px"><button class="ghost" style="margin:0;flex:1" onclick="zMvtOpen(\'out\')">− Sortie / d&eacute;p&ocirc;t</button><button class="ghost" style="margin:0;flex:1" onclick="zMvtOpen(\'in\')">+ Apport</button></div>'
+        +mv.map(function(m){return '<div class="ent"><div class="m" style="flex:1"><b style="color:'+(m.type==='in'?'#3f7350':'#b0512c')+'">'+(m.type==='in'?'+':'−')+' '+ceur(m.amount)+'</b><span>'+zDT(m.ts)+(m.note?' · '+esc(m.note):'')+'</span></div><button class="ghost" style="margin:0;width:auto;padding:6px 10px;color:#b0512c;border-color:#e4c3b3;flex:none" onclick="zMvtDel(\''+m.id+'\')">🗑</button></div>';}).join('')
+      +'</div>'
+      +'<button class="save" style="margin-top:14px" onclick="zCloseOpen()">Cl&ocirc;turer la caisse (ticket Z)</button>';
+  }
+  var zs=zClosed();
+  if(hist)hist.innerHTML=zs.length?zs.map(function(x){var z=x.z||{};var e=(z.ecart||{}).espece||0;return '<div class="ent" style="cursor:pointer" onclick="zOpen(\''+x.id+'\')"><div class="m" style="flex:1"><b>Z n°'+x.zNo+' · '+ceur((z.sales||{}).total)+'</b><span>'+zDT(x.openTs)+' → '+zDT(x.closeTs)+' · '+((z.sales||{}).n||0)+' tickets</span></div><div style="text-align:right;flex:none;font-size:12px"><div style="color:var(--muted)">&eacute;cart esp.</div>'+zEc(e)+'</div></div>';}).join(''):emptyBox('Aucune cl&ocirc;ture pour l\'instant.');
+  if(arch){var old=(CAISSE.counts||[]).slice().sort(function(a,b){return b.ts-a.ts;});var so=(CAISSE.sorties||[]).slice().sort(function(a,b){return b.ts-a.ts;});
+    arch.innerHTML=(old.length||so.length)?'<details><summary style="cursor:pointer;color:var(--muted);font-size:13px;padding:4px 0">'+old.length+' ancien'+(old.length>1?'s':'')+' comptage'+(old.length>1?'s':'')+' et '+so.length+' sortie'+(so.length>1?'s':'')+' (lecture seule, plus utilis&eacute;s dans les calculs)</summary><div style="margin-top:6px">'
+      +old.map(function(o){return '<div class="mrow" style="font-size:12.5px"><span>'+zDT(o.ts)+' · compt&eacute; '+ceur(o.total)+' · attendu '+ceur(o.expected)+'</span>'+zEc(o.ecart||0)+'</div>';}).join('')
+      +so.map(function(o){return '<div class="mrow" style="font-size:12.5px"><span>'+zDT(o.ts)+' · sortie'+(o.note?' · '+esc(o.note):'')+'</span><b>'+ceur(o.amount)+'</b></div>';}).join('')
+      +(CAISSE.base?'<div class="mrow" style="font-size:12.5px"><span>Ancienne base '+zDT(CAISSE.base.ts)+'</span><b>'+ceur(CAISSE.base.amount)+'</b></div>':'')
+      +'</div></details>':emptyBox('Rien.');}
+}
+
+function renderFond_OLD(){
   if(!state.countDraft)state.countDraft={};
   var kpi=document.getElementById('fond-kpi');var grid=document.getElementById('fond-grid');var rec=document.getElementById('fond-recon');var hist=document.getElementById('fond-hist');
   var soldebox=document.getElementById('fond-solde');var sorbox=document.getElementById('fond-sorties');var basebox=document.getElementById('fond-base');
@@ -3442,6 +3618,7 @@ function _fbApplyStore(key,val){
       try{var _lz=(loc&&loc.zts)||{},_iz=incoming.zts||{},_newer=Object.keys(_lz).some(function(z){return (_lz[z]||0)>(_iz[z]||0);})||Object.keys((loc&&loc.deletedZ)||{}).some(function(z){return (loc.deletedZ[z]||0)>((incoming.deletedZ||{})[z]||0);});
         if(_newer){var _o=obj;setTimeout(function(){try{_fbTxMerge('pieds',_o);}catch(e){}},400);}}catch(e){}}
     // tombstones caisse : on retire de la fusion tout ticket/comptage marqué supprimé (empêche la "résurrection" par l'union)
+    if(key==='caisse'&&obj){obj=_caisseSessFix(obj,loc||{},incoming);}
     if(key==='caisse'&&obj){if(obj.sales&&obj.deleted){var _d=obj.deleted;obj.sales=obj.sales.filter(function(s){return !(s&&s.id&&_d[s.id]);});}if(obj.counts&&obj.deletedC){var _dc=obj.deletedC;obj.counts=obj.counts.filter(function(c){return !(c&&c.id&&_dc[c.id]);});}if(obj.sorties&&obj.deletedS){var _ds=obj.deletedS;obj.sorties=obj.sorties.filter(function(x){return !(x&&x.id&&_ds[x.id]);});}if(obj.sales&&typeof _fbSortSales==='function')_fbSortSales(obj.sales);}
     var mergedStr=JSON.stringify(obj);
     if(localStorage.getItem(ls)===mergedStr)return mergedStr; // rien de nouveau
@@ -3662,6 +3839,16 @@ function _fbPullToday(){
     _fbdb.ref('cday/'+dk).get().then(function(s){var v=s.val();if(!v)return;Object.keys(v).forEach(function(id){try{var val=v[id];_fbSaleEvent({key:id,val:function(){return val;}},false);}catch(e){}});try{_cloudDot();}catch(e){}}).catch(function(){});
   }catch(e){}
 }
+function _caisseSessFix(m,x,y){
+  try{if(!m)return m;x=x||{};y=y||{};
+    ['sessions','mvts'].forEach(function(key){var idx={};
+      (x[key]||[]).concat(y[key]||[]).forEach(function(s){if(!s||!s.id)return;var o=idx[s.id];if(!o||(s.upd||0)>(o.upd||0))idx[s.id]=s;});
+      if(Object.keys(idx).length)m[key]=Object.keys(idx).map(function(k){return idx[k];}).sort(function(a,b){return (a.openTs||a.ts||0)-(b.openTs||b.ts||0);});});
+    if(m.mvts&&m.deletedM){var dm=m.deletedM;m.mvts=m.mvts.filter(function(v){return !dm[v.id];});}
+    // une seule caisse ouverte : si deux téléphones ont ouvert en même temps, on garde la plus ancienne
+    if(m.sessions){var open=m.sessions.filter(function(s){return !s.closeTs;}).sort(function(a,b){return a.openTs-b.openTs||(a.id<b.id?-1:1);});
+      if(open.length>1){m.deletedZ=m.deletedZ||{};open.slice(1).forEach(function(s){if(!(s.openBy||'').match(/^Z/))m.deletedZ[s.id]=Date.now();});}}
+  }catch(e){}return m;}
 function _fbMergeCaisseTomb(obj){
   try{
     if(obj){
@@ -3706,7 +3893,7 @@ function _fbTxMerge(key,localObj){
       var inc=null;
       if(current!=null){ if(typeof current==='string'){try{inc=JSON.parse(current);}catch(e){inc=null;}} else {inc=current;} }
       var merged=(inc!=null)?_fbMerge(inc,localObj):localObj;
-      if(key==='caisse')merged=_fbMergeCaisseTomb(merged);
+      if(key==='caisse'){merged=_fbMergeCaisseTomb(merged);merged=_caisseSessFix(merged,inc||{},localObj);}
       if(key==='pieds')merged=_piedsMergeFix(merged,inc||{},localObj);
       return JSON.stringify(merged);
     },function(err,committed,snap){try{_cloudDot();}catch(e){}},false);
