@@ -477,7 +477,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.143';
+const APP_VERSION='2026.144';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -2823,7 +2823,7 @@ function _pmScrollTo(el){
   try{if(window.scrollY||document.documentElement.scrollTop||document.body.scrollTop){window.scrollTo(0,0);document.body.scrollTop=0;}}catch(e){}
 }
 function _pmFocus(){var cur=document.querySelector('.pm-cur');if(cur)cur.classList.remove('pm-cur');var el=document.getElementById('pmatch-'+_pmIdx);if(el){el.classList.add('pm-cur');try{_pmScrollTo(el);}catch(e){try{el.scrollIntoView({block:'center'});}catch(_){}}}}
-function _pmUpdateNav(){var nav=document.getElementById('pieds-nav');if(!nav)return;if(!_pmTotal){nav.classList.remove('on');nav.innerHTML='';return;}nav.innerHTML='<button onclick="pmNav(-1)" aria-label="Précédent">↑</button><span>'+(_pmIdx+1)+'/'+_pmTotal+'</span><button onclick="pmNav(1)" aria-label="Suivant">↓</button>';nav.classList.add('on');setTimeout(_pmFocus,60);}
+function _pmUpdateNav(){var nav=document.getElementById('pieds-nav');if(!nav)return;if(!_pmTotal){nav.classList.remove('on');nav.innerHTML='';return;}nav.innerHTML='<button onclick="pmNav(-1)" aria-label="Précédent">↑</button><span>'+(_pmIdx+1)+'/'+_pmTotal+'</span><button onclick="pmNav(1)" aria-label="Suivant">↓</button>';nav.classList.add('on');setTimeout(function(){if(piedsEdit){var e=document.getElementById('pe-nom');if(e){try{_pmScrollTo(e.closest('.card')||e);}catch(_){}return;}}_pmFocus();},60);}
 function pmNav(d){if(!_pmTotal)return;_pmIdx=(_pmIdx+d+_pmTotal)%_pmTotal;var nav=document.getElementById('pieds-nav');if(nav){var sp=nav.querySelector('span');if(sp)sp.textContent=(_pmIdx+1)+'/'+_pmTotal;}_pmFocus();}
 function piedsFam(z){var zl=(z||'').toLowerCase();
   if(z==='Verger')return 'Verger';
@@ -2989,7 +2989,7 @@ function renderPieds(){
     zhit.slice(0,40).forEach(function(zh){var L=zh.L;
       hq+='<div class="famh" style="background:linear-gradient(90deg,#e7efe3,#eef3ea)">'+esc(zh.z)+'<em>'+zh.arr.length+' plante'+(zh.arr.length>1?'s':'')+'</em></div>';
       hq+=zh.arr.map(function(r,i){var code=(L?L:'#')+(i+1);var hit=zh.ms[i];
-        if(piedsEdit&&piedsEdit.z===zh.z&&piedsEdit.idx===i){return piedsFlatRow(zh.z,i,r,zh.arr.length);}
+        if(piedsEdit&&piedsEdit.z===zh.z&&piedsEdit.idx===i){var card=piedsFlatRow(zh.z,i,r,zh.arr.length);if(hit){card='<div id="pmatch-'+_pmN+'">'+card+'</div>';_pmN++;}return card;}
         var idA='';if(hit){idA=' id="pmatch-'+_pmN+'"';_pmN++;}
         var av=hit?'#c99a3c':'#9fbfa6';var nmCol=hit?' style="color:#8a6d1f"':'';
         return '<div class="ent"'+idA+' onclick="piedsStartEdit(\''+escAttr(zh.z)+'\','+i+')" style="cursor:pointer;'+(hit?'background:#fff7e0':'')+'"><div class="av" style="background:'+av+';font-size:12px;font-weight:700;flex:none">'+esc(code)+'</div><div class="m" style="min-width:0"><b'+nmCol+'>'+esc(niceName(r[1])||'(vide)')+'</b><span>📍 '+esc(code)+' · '+esc(zh.z)+'</span></div><span style="color:'+(hit?'#c99a3c':'#c3cabf')+';font-size:15px;flex:none">✎</span></div>';
