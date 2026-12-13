@@ -477,7 +477,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.144';
+const APP_VERSION='2026.145';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -1003,19 +1003,22 @@ function _planBarFit(){
 }
 // Clavier ouvert (téléphone) : on réduit l'appli à la zone VISIBLE au-dessus du clavier et on remet la page en haut,
 // pour que les barres de recherche (collées en haut des listes) restent toujours visibles.
-var _kbFullH=0;
+var _kbFullH=0,_kbOpen=false,_kbT=null;
 function _kbFit(){
+  // Ne réagit qu'à l'ouverture / fermeture du clavier (pas à chaque mouvement d'écran), sans jamais forcer le défilement :
+  // forcer le défilement pendant la saisie faisait « sauter » l'écran et fermait le clavier sur iPhone.
   try{
     var vv=window.visualViewport;var phone=document.querySelector('.phone');if(!vv||!phone)return;
-    var plan=document.getElementById('v-plan');if(plan&&plan.classList.contains('on'))return; // géré par _planBarFit
+    var plan=document.getElementById('v-plan');if(plan&&plan.classList.contains('on'))return;
     if(!_kbFullH||vv.height>_kbFullH)_kbFullH=Math.round(vv.height);
     var kb=Math.round(_kbFullH-vv.height);
-    if(kb>80){phone.style.height=Math.round(vv.height)+'px';phone.dataset.kb='1';
-      if(window.scrollY||vv.offsetTop){window.scrollTo(0,0);}
-    }else if(phone.dataset.kb){phone.style.height='';delete phone.dataset.kb;}
+    var open=_kbOpen?(kb>60):(kb>120);
+    if(open){var h=Math.round(vv.height)+'px';if(phone.style.height!==h)phone.style.height=h;}
+    else if(_kbOpen){phone.style.height='';}
+    _kbOpen=open;
   }catch(e){}
 }
-try{if(window.visualViewport){window.visualViewport.addEventListener('resize',_kbFit);window.visualViewport.addEventListener('scroll',_kbFit);}document.addEventListener('focusin',function(){setTimeout(_kbFit,300);setTimeout(_kbFit,700);});document.addEventListener('focusout',function(){setTimeout(_kbFit,300);});}catch(_e){}
+try{if(window.visualViewport){_kbFullH=Math.round(window.visualViewport.height);window.addEventListener('load',function(){var h=Math.round(window.visualViewport.height);if(h>_kbFullH)_kbFullH=h;});window.visualViewport.addEventListener('resize',function(){clearTimeout(_kbT);_kbT=setTimeout(_kbFit,120);});}}catch(_e){}
 try{if(window.visualViewport){window.visualViewport.addEventListener('resize',_planBarFit);window.visualViewport.addEventListener('scroll',_planBarFit);}window.addEventListener('resize',_planBarFit);}catch(_e){}
 function renderPlanSearch(){
   var inp=document.getElementById('plan-q');var q=((inp&&inp.value)||'').trim()._fold();
@@ -2820,7 +2823,6 @@ function _pmScrollTo(el){
   var bar=document.querySelector('#v-pieds .search');var barH=bar?bar.getBoundingClientRect().height:0;
   var r=el.getBoundingClientRect(),sr=sc.getBoundingClientRect();
   sc.scrollTop=Math.max(0,sc.scrollTop+(r.top-sr.top)-barH-14);
-  try{if(window.scrollY||document.documentElement.scrollTop||document.body.scrollTop){window.scrollTo(0,0);document.body.scrollTop=0;}}catch(e){}
 }
 function _pmFocus(){var cur=document.querySelector('.pm-cur');if(cur)cur.classList.remove('pm-cur');var el=document.getElementById('pmatch-'+_pmIdx);if(el){el.classList.add('pm-cur');try{_pmScrollTo(el);}catch(e){try{el.scrollIntoView({block:'center'});}catch(_){}}}}
 function _pmUpdateNav(){var nav=document.getElementById('pieds-nav');if(!nav)return;if(!_pmTotal){nav.classList.remove('on');nav.innerHTML='';return;}nav.innerHTML='<button onclick="pmNav(-1)" aria-label="Précédent">↑</button><span>'+(_pmIdx+1)+'/'+_pmTotal+'</span><button onclick="pmNav(1)" aria-label="Suivant">↓</button>';nav.classList.add('on');setTimeout(function(){if(piedsEdit){var e=document.getElementById('pe-nom');if(e){try{_pmScrollTo(e.closest('.card')||e);}catch(_){}return;}}_pmFocus();},60);}
