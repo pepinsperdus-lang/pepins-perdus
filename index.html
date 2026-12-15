@@ -137,6 +137,7 @@ select.inp{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.
 .badge{display:inline-block;background:var(--sage-soft);color:#2f6b41;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px}
 .qgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.qgrid .ql{position:relative}.ql .soon{position:absolute;top:5px;right:5px;font-size:8px;font-weight:700;background:#eceadf;color:#8a8571;padding:2px 5px;border-radius:9px;letter-spacing:.2px}.fsub{font-size:12px;color:var(--muted);margin-top:5px;font-weight:500}.chev{color:#c3cabf;flex:none}.ac{position:absolute;left:0;right:0;top:100%;z-index:40;background:#fff;border:1px solid #e2e8df;border-radius:12px;box-shadow:0 12px 26px rgba(31,61,43,.16);max-height:240px;overflow:auto;margin-top:4px;display:none}
 .ac.show{display:block}
+.pml-r{padding:5px 14px;font-size:14px;font-weight:600;line-height:1.25;border-bottom:1px solid rgba(0,0,0,.06)}.pml-r:last-child{border-bottom:none}
 body.kbin .nav{display:none}
 .ac div{padding:10px 12px;font-size:14px;cursor:pointer;border-bottom:1px solid #f2f5ef}
 .ac div:last-child{border-bottom:none}
@@ -476,7 +477,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.150';
+const APP_VERSION='2026.151';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -3232,9 +3233,9 @@ function renderPmList(){var box=document.getElementById('pmllist');if(!box)retur
   var nE={};rows.forEach(function(r){nE[r.esp]=1;});
   var k=document.getElementById('pml-kpi');if(k)k.innerHTML='<div class="dsub" style="margin:0 2px 4px"><b>'+rows.length+'</b> variétés · <b>'+Object.keys(nE).length+'</b> espèces'+(q?' · '+f.length+' trouvée(s)':'')+'</div>';
   if(!f.length){box.innerHTML='<div class="card">'+emptyBox(q?'Aucun résultat':'Aucune variété dans le plan')+'</div>';return;}
-  var html='',cur=null,buf=[];function flush(){if(cur!==null)html+='<div class="sec" style="margin-top:14px">'+esc(cur)+' <span style="opacity:.6;font-weight:400">· '+buf.length+'</span></div><div class="card">'+buf.join('')+'</div>';}
+  var html='',cur=null,buf=[];function flush(){if(cur!==null)html+='<div class="sec" style="margin-top:12px">'+esc(cur)+' <span style="opacity:.6;font-weight:400">· '+buf.length+'</span></div><div class="card" style="padding:2px 0">'+buf.join('')+'</div>';}
   f.forEach(function(r){if(r.esp!==cur){flush();cur=r.esp;buf=[];}
-    buf.push('<div class="ent"><div class="m" style="min-width:0"><b>'+esc(r.v)+'</b><span>📍 '+esc(r.ou.slice(0,6).join(', '))+(r.ou.length>6?' …':'')+(r.ou.length>1?' · '+r.ou.length+' pieds':'')+'</span></div></div>');});
+    buf.push('<div class="pml-r">'+esc(r.v)+'</div>');});
   flush();box.innerHTML=html;}
 // --- export .xlsx (fichier Excel réel, fabriqué dans le téléphone, sans connexion) ---
 function _crc32(u){var t=_crc32.t;if(!t){t=_crc32.t=[];for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}}var crc=-1;for(var i=0;i<u.length;i++)crc=(crc>>>8)^t[(crc^u[i])&255];return (crc^-1)>>>0;}
