@@ -479,7 +479,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.154';
+const APP_VERSION='2026.155';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -3233,11 +3233,17 @@ function _pmlEsp(name,zone){var f=name._fold().replace(/[’']/g,' ').trim();
   return {e:'Autres',len:0};}
 function pmlData(){var P=piedsGet()||{},seen={},rows=[];
   Object.keys(P).forEach(function(z){var L=piedsLetter(z);(P[z]||[]).forEach(function(r,i){
-    var raw=(r&&r[1]||'').trim();if(!raw)return;var c=_pmlClean(raw);if(!c||/^(mort|vide|\(vide\))$/i.test(c))return;
-    var code=(L?L:'#')+(i+1);var key=c._fold().replace(/[^a-z0-9]/g,'');if(!key)return;
-    if(seen[key]){seen[key].ou.push(L?code:(z+' '+code));return;}
-    var es=_pmlEsp(c,z);var v=c;if(es.len){var rest=c.slice(es.len).replace(/^[\s:\-–]+/,'');if(rest)v=rest;}
-    var o={esp:es.e,v:niceName(v),full:niceName(c),ou:[L?code:(z+' '+code)]};seen[key]=o;rows.push(o);});});
+    var raw=(r&&r[1]||'').trim();if(!raw)return;
+    var code=(L?L:'#')+(i+1);var where=L?code:(z+' '+code);
+    // un « / » dans une case = plusieurs variétés sur le même pied (ex. brave heart / howard miracle)
+    var parts=raw.replace(/\([^)]*\)/g,function(m){return m.replace(/\//g,'\u2215');}).split('/').map(function(x){return x.replace(/\u2215/g,'/');}),es0=null;
+    parts.forEach(function(part){
+      var c=_pmlClean(part.replace(/\bc[oô]t[eé]\s+(est|ouest|nord|sud)\b/ig,' '));if(!c||/^(mort|vide|\(vide\))$/i.test(c))return;
+      var es=_pmlEsp(c,z);if(es.e==='Autres'&&es0)es={e:es0.e,len:0};if(!es0)es0=es;
+      var v=c;if(es.len){var rest=c.slice(es.len).replace(/^[\s:\-–]+/,'');if(rest)v=rest;}
+      var key=(es.e+'|'+v)._fold().replace(/[^a-z0-9|]/g,'');if(!key)return;
+      if(seen[key]){if(seen[key].ou.indexOf(where)<0)seen[key].ou.push(where);return;}
+      var o={esp:es.e,v:niceName(v),full:niceName(c),ou:[where]};seen[key]=o;rows.push(o);});});});
   rows.sort(function(a,b){return a.esp.localeCompare(b.esp,'fr')||a.v.localeCompare(b.v,'fr');});return rows;}
 function renderPmList(){var box=document.getElementById('pmllist');if(!box)return;var rows=pmlData();
   var q=((document.getElementById('pml-q')||{}).value||'').trim()._fold();
