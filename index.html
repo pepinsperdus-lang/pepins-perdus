@@ -479,7 +479,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.155';
+const APP_VERSION='2026.156';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -3120,8 +3120,23 @@ function piedsDelZoneBox(z){var n=(piedsGet()[z]||[]).length;
 function piedsRestoreZone(id){var c=(PIEDS.corbeille||[]).filter(function(x){return x.id===id;})[0];if(!c)return;var plan=piedsEnsure();var z=c.z;if(plan[z]){z=z+' (restaurée)';}
   plan[z]=c.rows;PIEDS.createdZ=PIEDS.createdZ||{};PIEDS.createdZ[z]=Date.now();PIEDS.corbeille=PIEDS.corbeille.filter(function(x){return x.id!==id;});PIEDS.corbDel=PIEDS.corbDel||{};PIEDS.corbDel[id]=Date.now();
   var np={};Object.keys(plan).sort(piedsNat).forEach(function(k){np[k]=plan[k];});PIEDS.plan=np;savePieds();toast('« '+z+' » restaurée');renderPieds();}
+// Suppression définitive (corbeille) : demande une confirmation, puis la ligne ne peut plus revenir (corbDel synchronisé)
+var piedsCorbAsk=null;
+function piedsCorbDelAsk(id){piedsCorbAsk=id;renderPieds();}
+function piedsCorbDelCancel(){piedsCorbAsk=null;renderPieds();}
+function piedsCorbDelDo(id){var c=PIEDS.corbeille||[];var ids=(id==='*')?c.map(function(x){return x.id;}):[id];var now=Date.now();
+  PIEDS.corbDel=PIEDS.corbDel||{};ids.forEach(function(k){PIEDS.corbDel[k]=now;});
+  PIEDS.corbeille=c.filter(function(x){return ids.indexOf(x.id)<0;});piedsCorbAsk=null;savePieds();
+  toast(ids.length>1?ids.length+' lignes supprimées définitivement':'Ligne supprimée définitivement');renderPieds();}
 function piedsCorbeilleHtml(){var c=(PIEDS&&PIEDS.corbeille)||[];if(!c.length)return '';
-  return '<div class="famh" style="margin-top:14px">🗑 Corbeille<em>'+c.length+' ligne'+(c.length>1?'s':'')+'</em></div>'+c.slice().reverse().map(function(x){var d=new Date(x.ts);return '<div class="ent"><div class="m"><b>'+esc(x.z)+'</b><span>'+(x.rows||[]).length+' plantes · supprimée le '+_frDateTime(d)+'</span></div><button onclick="piedsRestoreZone(\''+escAttr(x.id)+'\')" style="background:#eef3ea;color:#3f7350;border:none;border-radius:9px;padding:7px 10px;font-weight:700;font-family:inherit;cursor:pointer;flex:none">Restaurer</button></div>';}).join('');}
+  var B='border:none;border-radius:9px;padding:7px 10px;font-weight:700;font-family:inherit;cursor:pointer;flex:none';
+  var head='<div class="famh" style="margin-top:14px">🗑 Corbeille<em>'+c.length+' ligne'+(c.length>1?'s':'')+'</em></div>';
+  var all=(piedsCorbAsk==='*')
+    ?'<div class="ent" style="background:#fbecea"><div class="m"><b>Vider toute la corbeille ?</b><span>Les '+c.length+' lignes seront supprimées pour de bon, sur tous les téléphones.</span></div><button onclick="piedsCorbDelDo(\'*\')" style="background:#c0392b;color:#fff;'+B+'">Vider</button><button onclick="piedsCorbDelCancel()" style="background:#eef1ec;color:#333;'+B+';margin-left:6px">Annuler</button></div>'
+    :'<div style="text-align:right;margin:2px 2px 6px"><button onclick="piedsCorbDelAsk(\'*\')" style="background:#fbecea;color:#b03a2e;'+B+'">Vider la corbeille</button></div>';
+  return head+all+c.slice().reverse().map(function(x){var d=new Date(x.ts);
+    if(piedsCorbAsk===x.id)return '<div class="ent" style="background:#fbecea"><div class="m"><b>Supprimer « '+esc(x.z)+' » pour de bon ?</b><span>'+(x.rows||[]).length+' plantes · impossible à restaurer ensuite</span></div><button onclick="piedsCorbDelDo(\''+escAttr(x.id)+'\')" style="background:#c0392b;color:#fff;'+B+'">Supprimer</button><button onclick="piedsCorbDelCancel()" style="background:#eef1ec;color:#333;'+B+';margin-left:6px">Annuler</button></div>';
+    return '<div class="ent"><div class="m"><b>'+esc(x.z)+'</b><span>'+(x.rows||[]).length+' plantes · supprimée le '+_frDateTime(d)+'</span></div><button onclick="piedsRestoreZone(\''+escAttr(x.id)+'\')" style="background:#eef3ea;color:#3f7350;'+B+'">Restaurer</button><button onclick="piedsCorbDelAsk(\''+escAttr(x.id)+'\')" title="Supprimer définitivement" style="background:#fbecea;color:#b03a2e;'+B+';margin-left:6px">🗑</button></div>';}).join('');}
 function piedsRenameStart(z){piedsRenameZ=z;piedsEdit=null;renderPieds();setTimeout(function(){var e=document.getElementById('pz-name');if(e){try{e.focus({preventScroll:true});var L=(e.value||'').length;e.setSelectionRange(L,L);}catch(_){}}},60);}
 function piedsRenameCancel(){piedsRenameZ=null;renderPieds();}
 function piedsRenameDo(oldZ){var el=document.getElementById('pz-name');var nn=el?(el.value||'').trim():'';piedsRenameZ=null;if(!nn||nn===oldZ){renderPieds();return;}var plan=piedsEnsure();if(plan[nn]){toast('Ce nom de ligne existe déjà');renderPieds();return;}var np={};Object.keys(plan).forEach(function(k){if(k===oldZ)np[nn]=plan[k];else np[k]=plan[k];});PIEDS.plan=np;savePieds();if(piedsOpenZone===oldZ)piedsOpenZone=nn;toast('Ligne renommée');renderPieds();}
