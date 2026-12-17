@@ -477,7 +477,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.151';
+const APP_VERSION='2026.152';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -1016,15 +1016,20 @@ function _kbFit(){
     var plan=document.getElementById('v-plan');if(plan&&plan.classList.contains('on'))return;
     // Ajustement à la hauteur du clavier : SEULEMENT sur le plan des pieds-mères (barre de recherche).
     // Ailleurs (ajout / modif de greffe…) il faisait remonter la barre du bas au-dessus du clavier et laissait un grand blanc.
-    var pv=document.getElementById('v-pieds');if(!(pv&&pv.classList.contains('on'))){if(phone.style.height)phone.style.height='';_kbOpen=false;return;}
+    var pv=document.getElementById('v-pieds');if(!(pv&&pv.classList.contains('on'))){if(phone.style.height)phone.style.height='';phone.style.transform='';_kbOpen=false;return;}
     if(!_kbFullH||vv.height>_kbFullH)_kbFullH=Math.round(vv.height);
     var kb=Math.round(_kbFullH-vv.height);
     var open=_kbOpen?(kb>60):(kb>120);
     if(open){var h=Math.round(vv.height)+'px';if(phone.style.height!==h)phone.style.height=h;}
-    else if(_kbOpen){phone.style.height='';}
-    _kbOpen=open;
+    else if(_kbOpen){phone.style.height='';phone.style.transform='';}
+    _kbOpen=open;_kbShift();
   }catch(e){}
 }
+// iPhone : quand le clavier s'ouvre, Safari décale la page vers le haut (visualViewport.offsetTop).
+// On fait suivre l'app à ce décalage, sinon on ne voit que le haut de l'écran et un grand blanc au-dessus du clavier.
+function _kbShift(){try{var vv=window.visualViewport;var phone=document.querySelector('.phone');if(!vv||!phone)return;
+  var t=(_kbOpen&&phone.style.height)?Math.max(0,Math.round(vv.offsetTop)):0;var tr=t?'translateY('+t+'px)':'';if(phone.style.transform!==tr)phone.style.transform=tr;}catch(e){}}
+try{if(window.visualViewport){window.visualViewport.addEventListener('scroll',_kbShift);window.visualViewport.addEventListener('resize',_kbShift);}}catch(_e){}
 try{if(window.visualViewport){_kbFullH=Math.round(window.visualViewport.height);window.addEventListener('load',function(){var h=Math.round(window.visualViewport.height);if(h>_kbFullH)_kbFullH=h;});window.visualViewport.addEventListener('resize',function(){clearTimeout(_kbT);_kbT=setTimeout(_kbFit,120);});}}catch(_e){}
 try{if(window.visualViewport){window.visualViewport.addEventListener('resize',_planBarFit);window.visualViewport.addEventListener('scroll',_planBarFit);}window.addEventListener('resize',_planBarFit);}catch(_e){}
 function renderPlanSearch(){
