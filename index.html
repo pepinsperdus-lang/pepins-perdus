@@ -477,7 +477,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.152';
+const APP_VERSION='2026.153';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -3158,7 +3158,9 @@ function piedsPositions(arr){
   return {positions:order.map(function(k){return byPos[k];}),loose:loose};
 }
 function piedsFamToggle(f){piedsOpenFam=(piedsOpenFam===f?null:f);piedsOpenZone=null;renderPieds();}
-function piedsZoneToggle(z){piedsOpenZone=(piedsOpenZone===z?null:z);renderPieds();}
+function piedsZoneToggle(z){piedsOpenZone=(piedsOpenZone===z?null:z);renderPieds();
+  // en ouvrant une ligne : on se place à son DÉBUT (avant, on restait à la position de défilement et on tombait à la fin de la ligne)
+  if(piedsOpenZone===z){try{var hs=document.querySelectorAll('#piedslist [onclick^="piedsZoneToggle("]');for(var i=0;i<hs.length;i++){var oc=hs[i].getAttribute('onclick')||'';if(oc.indexOf("piedsZoneToggle('"+escAttr(String(z))+"')")===0){var row=hs[i].parentElement||hs[i];_pmScrollTo(row);break;}}}catch(e){}}}
 function piedsFlatRow(z,i,row,n){
   var L=piedsLetter(z);var code=(L?L:'#')+(i+1);
   if(piedsEdit&&piedsEdit.z===z&&piedsEdit.idx===i){
