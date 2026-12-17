@@ -137,6 +137,8 @@ select.inp{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.
 .badge{display:inline-block;background:var(--sage-soft);color:#2f6b41;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px}
 .qgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.qgrid .ql{position:relative}.ql .soon{position:absolute;top:5px;right:5px;font-size:8px;font-weight:700;background:#eceadf;color:#8a8571;padding:2px 5px;border-radius:9px;letter-spacing:.2px}.fsub{font-size:12px;color:var(--muted);margin-top:5px;font-weight:500}.chev{color:#c3cabf;flex:none}.ac{position:absolute;left:0;right:0;top:100%;z-index:40;background:#fff;border:1px solid #e2e8df;border-radius:12px;box-shadow:0 12px 26px rgba(31,61,43,.16);max-height:240px;overflow:auto;margin-top:4px;display:none}
 .ac.show{display:block}
+#piedslist .ent .m b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.3}
+.pm-ta{resize:none;overflow:hidden;line-height:1.35;min-height:0;display:block;width:100%;box-sizing:border-box;font-family:inherit}
 .pml-r{padding:5px 14px;font-size:14px;font-weight:600;line-height:1.25;border-bottom:1px solid rgba(0,0,0,.06)}.pml-r:last-child{border-bottom:none}
 body.kbin .nav{display:none}
 .ac div{padding:10px 12px;font-size:14px;cursor:pointer;border-bottom:1px solid #f2f5ef}
@@ -477,7 +479,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.153';
+const APP_VERSION='2026.154';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -3039,6 +3041,9 @@ var PIEDS_FAM_ORDER=['Verger','Asiminiers','Serres','Pergolas','Forêt-jardin','
 var _pmIdx=0,_pmTotal=0,_pmQ=null;
 // Fait défiler UNIQUEMENT la liste (pas toute la page) pour amener le résultat juste sous la barre de recherche,
 // qui reste ainsi toujours visible (téléphone + clavier ouvert compris).
+function _pmGrow(t){try{t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px';}catch(e){}}
+// les champs de saisie du plan s'agrandissent pour montrer tout le nom (retour à la ligne)
+try{new MutationObserver(function(){var t=document.getElementById('pe-nom');if(t&&t.tagName==='TEXTAREA'&&!t._g){t._g=1;_pmGrow(t);}}).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}
 function _pmScrollTo(el){
   var sc=el.closest('.scroll');if(!sc){el.scrollIntoView({block:'center'});return;}
   var bar=document.querySelector('#v-pieds .search');var barH=bar?bar.getBoundingClientRect().height:0;
@@ -3132,7 +3137,7 @@ function piedsDelRow(){if(!piedsEdit)return;var plan=piedsEnsure();var z=piedsEd
 function piedsEditForm(z){var src=piedsGet();var row=src[z]&&src[z][piedsEdit.idx];if(!row)return '';var isA=row[2]==='A';
   return '<div class="card" style="padding:12px;margin:6px 0 10px;background:#f4f8f1">'+
     '<div style="font-weight:700;margin-bottom:8px">Modifier &middot; '+(isA?'plante associée':'plante principale')+'</div>'+
-    '<input id="pe-nom" class="inp" value="'+esc(row[1])+'" style="margin-bottom:10px">'+
+    '<textarea id="pe-nom" class="inp pm-ta" rows="1" style="margin-bottom:10px" oninput="_pmGrow(this)">'+esc(row[1])+'</textarea>'+
     '<div style="display:flex;gap:8px"><button onclick="piedsDoEdit()" style="flex:1;background:#3f7350;color:#fff;border:none;border-radius:10px;padding:10px;font-weight:700;font-family:inherit">Enregistrer</button>'+
     '<button onclick="piedsDelRow()" style="background:#fbeeea;color:#b0512c;border:none;border-radius:10px;padding:10px 14px;font-weight:700;font-family:inherit">Supprimer</button>'+
     '<button onclick="piedsCancel()" style="background:#eef1ec;border:none;border-radius:10px;padding:10px 14px;font-family:inherit">Annuler</button></div></div>';}
@@ -3168,7 +3173,7 @@ function piedsFlatRow(z,i,row,n){
     var BD='border:none;border-radius:9px;padding:8px 12px;font-weight:700;font-family:inherit;font-size:14px;cursor:pointer;background:#fbeeea;color:#b0512c;margin-left:auto';
     return '<div class="card" style="padding:11px;margin:5px 0;background:#f4f8f1">'
      +'<div style="font-weight:700;margin-bottom:6px;font-size:13px;color:#3f7350">'+code+'</div>'
-     +'<input id="pe-nom" class="inp" value="'+esc(row[1])+'" placeholder="Nom de la plante" style="margin-bottom:8px" onkeydown="if(event.key===\'Enter\')piedsSaveName(\''+escAttr(z)+'\','+i+')">'
+     +'<textarea id="pe-nom" class="inp pm-ta" rows="1" placeholder="Nom de la plante" style="margin-bottom:8px" oninput="_pmGrow(this)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();piedsSaveName(\''+escAttr(z)+'\','+i+')}">'+esc(row[1])+'</textarea>'
      +'<div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">'
        +'<button onclick="piedsMove(\''+escAttr(z)+'\','+i+',-1)" '+(i===0?'disabled':'')+' style="'+B+(i===0?';opacity:.4':'')+'">↑</button>'
        +'<button onclick="piedsMove(\''+escAttr(z)+'\','+i+',1)" '+(i===n-1?'disabled':'')+' style="'+B+(i===n-1?';opacity:.4':'')+'">↓</button>'
