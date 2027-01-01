@@ -479,7 +479,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.158';
+const APP_VERSION='2026.159';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -3890,9 +3890,9 @@ function fbSyncSales(){
   }catch(e){}
 }
 // ===== CONNEXION PAR COMPTE D'EQUIPE (remplace la connexion anonyme) =====
-var TEAM_EMAIL='equipe@pepinsperdus.fr';
+// L'adresse du compte n'est pas écrite ici (code public) : elle se tape une fois par appareil. Les règles de la base décident qui a accès.
 var _fbIniting=false,_teamWatching=false,_teamWas=false;
-function _teamIs(u){return !!(u&&!u.isAnonymous&&u.email===TEAM_EMAIL);}
+function _teamIs(u){return !!(u&&!u.isAnonymous&&u.email);}
 function _teamUser(){return new Promise(function(res){var off=firebase.auth().onAuthStateChanged(function(u){setTimeout(function(){try{off();}catch(e){}},0);res(_teamIs(u)?u:null);},function(){res(null);});});}
 function _teamOk(){
   _teamWas=true;try{localStorage.setItem('pepins_team','1');localStorage.setItem('pepins_ok','1');}catch(e){}
@@ -4309,13 +4309,14 @@ function _gateMsg(t){var er=document.getElementById('gate-err');if(er)er.textCon
 var _gateBusy=false;
 async function gateTry(){
   if(_gateBusy)return;
-  var i=document.getElementById('gate-in');var v=(i&&i.value||'').trim();if(!v)return;
+  var i=document.getElementById('gate-in');var v=(i&&i.value||'').trim();var m=_gateMail();if(!v)return;if(!m){_gateMsg('Tape aussi l\'adresse e-mail du compte');return;}
   _gateBusy=true;var b=document.getElementById('gate-btn');if(b){b.disabled=true;b.textContent='Connexion…';}_gateMsg('');
   try{
     for(var n=0;_fbIniting&&n<150;n++)await new Promise(function(r){setTimeout(r,100);});
     if(_fbIniting||!window.firebase||!firebase.apps||!firebase.apps.length){_gateMsg('Pas de connexion Internet. Réessaie dans un instant.');fbInit();return;}
     var again=_teamWas;
-    await Promise.race([firebase.auth().signInWithEmailAndPassword(TEAM_EMAIL,v),new Promise(function(_,rej){setTimeout(function(){rej({code:'network-timeout'});},20000);})]);
+    await Promise.race([firebase.auth().signInWithEmailAndPassword(m,v),new Promise(function(_,rej){setTimeout(function(){rej({code:'network-timeout'});},20000);})]);
+    try{localStorage.setItem('pepins_mail',m);}catch(_){}
     _teamOk();
     if(again)location.reload();else if(!_fbdb)fbInit();
   }catch(e){
@@ -4323,10 +4324,23 @@ async function gateTry(){
     if(h===ADMIN_HASH)_gateMsg('C\'est le code admin. Entre d\'abord le mot de passe de l\'équipe, puis Réglages > Espace admin.');
     else if(/network/.test(c))_gateMsg('Pas de connexion Internet. Réessaie dans un instant.');
     else if(/too-many/.test(c))_gateMsg('Trop d\'essais. Attends quelques minutes.');
-    else if(/wrong-password|invalid-credential|invalid-login|user-not-found/.test(c))_gateMsg('Mot de passe incorrect');
+    else if(/invalid-email/.test(c))_gateMsg('Cette adresse e-mail n\'est pas valide');
+    else if(/wrong-password|invalid-credential|invalid-login|user-not-found/.test(c))_gateMsg('Adresse ou mot de passe incorrect');
     else _gateMsg('Connexion impossible ('+(c||'erreur')+')');
     if(i&&!/network/.test(c)){i.value='';i.focus();}
   }finally{_gateBusy=false;b=document.getElementById('gate-btn');if(b){b.disabled=false;b.textContent='Entrer';}}
+}
+function _gateMail(){var e=document.getElementById('gate-mail');return ((e&&e.value)||'').trim();}
+async function gateForgot(){
+  var m=_gateMail();if(!m){_gateMsg('Tape d\'abord l\'adresse e-mail du compte');return;}
+  if(_gateBusy)return;_gateBusy=true;_gateMsg('Envoi…');
+  try{
+    if(!window.firebase||!firebase.apps||!firebase.apps.length)throw {code:'network'};
+    await Promise.race([firebase.auth().sendPasswordResetEmail(m),new Promise(function(_,rej){setTimeout(function(){rej({code:'network-timeout'});},20000);})]);
+    _gateMsg('Si un compte existe à cette adresse, un mail vient de partir. Regarde aussi les spams.');
+  }catch(e){var c=(e&&e.code)||'';
+    _gateMsg(/user-not-found/.test(c)?'Aucun compte à cette adresse':/invalid-email/.test(c)?'Cette adresse e-mail n\'est pas valide':/too-many/.test(c)?'Trop d\'essais. Attends quelques minutes.':/network/.test(c)?'Pas de connexion Internet. Réessaie dans un instant.':'Envoi impossible ('+(c||'erreur')+')');
+  }finally{_gateBusy=false;}
 }
 function showTeamGate(msg){
   if(document.getElementById('gate')){if(msg)_gateMsg(msg);return;}
@@ -4335,13 +4349,15 @@ function showTeamGate(msg){
   d.innerHTML='<form id="gate-box" style="background:#fff;border-radius:20px;padding:26px 22px;max-width:340px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.3)">'+
    '<div style="font-size:40px">🌱</div>'+
    '<h2 style="margin:8px 0 4px;font-family:Fraunces,serif;color:#2c5c3d">Pépins Perdus</h2>'+
-   '<p style="color:#7c8a7f;font-size:14px;margin:0 0 16px">Entre le mot de passe de l\'équipe</p>'+
-   '<input type="email" name="username" autocomplete="username" value="'+TEAM_EMAIL+'" readonly tabindex="-1" style="position:absolute;opacity:0;height:1px;width:1px;pointer-events:none">'+
+   '<p style="color:#7c8a7f;font-size:14px;margin:0 0 16px">Entre l\'adresse et le mot de passe de l\'équipe</p>'+
+   '<input id="gate-mail" type="email" name="username" autocomplete="username" autocapitalize="off" placeholder="Adresse e-mail du compte" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #d8e0d4;border-radius:12px;font-size:16px;text-align:center;margin-bottom:10px">'+
    '<input id="gate-in" name="password" type="password" autocomplete="current-password" placeholder="Mot de passe" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #d8e0d4;border-radius:12px;font-size:16px;text-align:center;margin-bottom:10px">'+
    '<div id="gate-err" style="color:#b0512c;font-size:13px;min-height:16px;margin-bottom:6px"></div>'+
-   '<button id="gate-btn" type="submit" style="width:100%;background:#3f7350;color:#fff;border:none;border-radius:12px;padding:13px;font-size:15px;font-weight:700;font-family:inherit">Entrer</button></form>';
+   '<button id="gate-btn" type="submit" style="width:100%;background:#3f7350;color:#fff;border:none;border-radius:12px;padding:13px;font-size:15px;font-weight:700;font-family:inherit">Entrer</button><button id="gate-forgot" type="button" style="width:100%;background:none;color:#7c8a7f;border:none;padding:12px 8px 0;font-size:14px;font-family:inherit">Mot de passe oublié ?</button></form>';
   (document.body||document.documentElement).appendChild(d);
   document.getElementById('gate-box').addEventListener('submit',function(e){e.preventDefault();gateTry();});
+  document.getElementById('gate-forgot').addEventListener('click',gateForgot);
+  try{document.getElementById('gate-mail').value=localStorage.getItem('pepins_mail')||'';}catch(e){}
   if(msg)_gateMsg(msg);
 }
 // Appareil déjà connecté : l'app s'ouvre tout de suite (même sans réseau). Sinon : mot de passe.
