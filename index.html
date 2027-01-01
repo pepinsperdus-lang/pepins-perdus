@@ -479,7 +479,7 @@ const SUBS=['Tray','Perlite-vermiculite','Argile','Perlite-argile','Perlite-sabl
 const colors=['#3f7350','#c8663f','#c99a3c','#4b7f52','#7c6a53','#5b8a9c'];
 const $=s=>document.querySelector(s);
 const priceMap={};DATA.varietes.forEach(v=>priceMap[v.nom]=v.prix);
-const APP_VERSION='2026.157';
+const APP_VERSION='2026.159';
 const KEY='pepins_db_v4';const OLDKEYS=['pepins_db_v3','pepins_db_v2','pepins_db_v1'];let mem=null;
 const UVKEY='pepins_uservar_v1';const SEMKEY='pepins_semences_v1';
 const state={records:[],mode:'greffe',rang:null,op:null,sub:'Tray',btyp:'hiver',gYear:2026,cYear:2027,addYear:2026,semYear:2026,smYear:2026,cmdEdit:null,cmdAdd:false,stYear:'all',todoShowDone:false,gSort:'recent',lastPg:null};
@@ -1329,11 +1329,11 @@ function openSettings(){
    <div id="snaplist"><p class="hint" style="margin:0">…</p></div>
    <button class="ghost" style="margin-top:8px" onclick="cloudSnapshotDaily(true);toast('Photo enregistrée');setTimeout(renderSnapList,1800)">📸 Enregistrer une photo maintenant</button>
    <button class="ghost" onclick="resetData()">↺ Recharger les données de l'Excel</button>
-   ${faceidSupported()?('<div class="sec" style="margin-top:16px">Sécurité · Face ID</div>'+(faceidEnrolled()?'<button class="ghost" onclick="faceidReset();openSettings()">🔓 Désactiver Face ID sur cet appareil</button>':'<button class="ghost" onclick="faceidEnroll(function(ok){toast(ok?&quot;Face ID activé&quot;:&quot;Non activé&quot;);openSettings();})">🔐 Activer Face ID sur cet appareil</button>')):''}
    <div class="sec" style="margin-top:16px">Session</div>
    <div class="card" style="padding:12px 14px"><div class="mrow"><span>Mode actuel</span><b>${isAdmin()?'Admin 🔓 · € visibles':'Équipe · € masqués'}</b></div></div>
+   <button class="ghost" onclick="closeSheet();openAdmin()">🔑 Espace admin (montants en €)</button>
    <button class="ghost" onclick="logoutApp()">🔒 Se déconnecter</button>
-   <p class="hint" style="margin-top:6px">Le mode (admin ou équipe) dépend du mot de passe utilisé à la connexion. Déconnecte-toi pour changer de compte.</p>
+   <p class="hint" style="margin-top:6px">Le mot de passe de l'équipe ouvre l'app. Le code admin, dans l'Espace admin, affiche les montants sur cet appareil.</p>
    <div class="sec" style="margin-top:16px">Installer sur l'écran d'accueil</div>
    <p class="hint" style="margin:0">iPhone : bouton Partager de Safari → « Sur l'écran d'accueil ». Android : menu ⋮ → « Ajouter à l'écran d'accueil ».</p>
    <p class="hint" style="margin-top:14px;text-align:center;opacity:.7">Version ${APP_VERSION} · ${DATA.greffes.length} greffes · ${DATA.boutures.length} boutures · ${SEM.cat.length} semences</p>`;
@@ -1347,8 +1347,8 @@ function exportCSV(){const h=['variete','espece','porte_greffe','rang','annee','
   dl('pepins-greffes-'+today()+'.csv','﻿'+L.join('\n'),'text/csv');toast('Export tableur prêt');}
 function cs(x){x=(x==null?'':''+x);return /[";\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x;}
 function pc(x){return x==null?'':Math.round(x*100)+'%';}
-function importJSON(e){const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const a=JSON.parse(rd.result);if(Array.isArray(a)){state.records=a;saveDB();closeSheet();toast('Import réussi');go('home',navBtn('home'));}}catch(x){toast('Fichier illisible');}};rd.readAsText(f);}
-function resetData(){state.records=seed();saveDB();closeSheet();toast('Données de l\'Excel rechargées');go('home',navBtn('home'));}
+function importJSON(e){const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const a=JSON.parse(rd.result);if(Array.isArray(a)){_recBase=null;state.records=a;saveDB();closeSheet();toast('Import réussi');go('home',navBtn('home'));}}catch(x){toast('Fichier illisible');}};rd.readAsText(f);}
+function resetData(){_recBase=null;state.records=seed();saveDB();closeSheet();toast('Données de l\'Excel rechargées');go('home',navBtn('home'));}
 
 // Fiche = page plein écran : plus de glisser-vers-le-bas. Retour = swipe gauche→droite (voir gestionnaire dédié).
 // ---- variétés ajoutées par l'utilisateur (persistées) ----
@@ -3390,7 +3390,13 @@ var MENU=[['caisse','Caisse · vente, tickets, pro, comptage'],['semis','Semis �
 function openMenu(){var b=document.getElementById('menu-body');if(!b)return;b.innerHTML=MENU.map(function(m){return '<div class="ent" onclick="menuGo(\''+m[0]+'\')" style="cursor:pointer"><div class="m"><b>'+m[1]+'</b></div><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c3cabf" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg></div>';}).join('');document.getElementById('menuov').classList.add('show');}
 function closeMenu(){var o=document.getElementById('menuov');if(o)o.classList.remove('show');}
 function menuGo(v){closeMenu();if(v==='__settings__'){openSettings();return;}show(v);}
-function logoutApp(){try{localStorage.removeItem('pepins_ok');localStorage.removeItem('pepins_admin');}catch(e){}try{location.reload();}catch(e){}}
+async function logoutApp(){
+  if(Object.keys(_recOutbox()).length&&!window.confirm('Des fiches de cet appareil attendent encore d\'être envoyées. Se déconnecter quand même ?'))return;
+  window._teamLeaving=true;
+  try{localStorage.removeItem('pepins_ok');localStorage.removeItem('pepins_team');localStorage.removeItem('pepins_admin');}catch(e){}
+  try{if(window.firebase&&firebase.apps&&firebase.apps.length)await firebase.auth().signOut();}catch(e){}
+  try{location.reload();}catch(e){}
+}
 // ---- ADMIN (accès chiffré € par code) ----
 var ADMIN_HASH='535ae236eb87cf3007b78f15a2bd8335667934665c633681fab896d18ea4978f';
 function isAdmin(){try{return localStorage.getItem('pepins_admin')==='1';}catch(e){return false;}}
@@ -3593,45 +3599,6 @@ function renderHormones(){
 // ================= CLOUD PARTAGÉ + CODE D'ACCÈS =================
 var CLOUD_W='https://hook.eu1.make.com/2d7f26wqd0013chvvkf6ljpaha5pep7k';
 var CLOUD_R='https://hook.eu1.make.com/2ytluqx1no6ircowiedwq5sohxs78j0m';
-var APP_CODE='pepins2026';
-// ---- FACE ID / biométrie (WebAuthn) ----
-function _b64ToBuf(s){s=String(s).replace(/-/g,'+').replace(/_/g,'/');var pad=s.length%4;if(pad)s+='='.repeat(4-pad);var bin=atob(s);var b=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return b.buffer;}
-function _bufToB64(buf){var b=new Uint8Array(buf);var s='';for(var i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
-function _rand(n){var a=new Uint8Array(n);try{crypto.getRandomValues(a);}catch(e){}return a;}
-function faceidSupported(){return !!(window.PublicKeyCredential&&navigator.credentials&&navigator.credentials.create&&window.isSecureContext);}
-function faceidEnrolled(){try{return !!localStorage.getItem('pepins_faceid');}catch(e){return false;}}
-function _gatePass(){try{localStorage.setItem('pepins_ok','1');}catch(e){}var g=document.getElementById('gate');if(g)g.parentNode.removeChild(g);}
-function faceidEnroll(cb){
-  if(!faceidSupported()){cb&&cb(false);return;}
-  navigator.credentials.create({publicKey:{
-    challenge:_rand(32).buffer,
-    rp:{name:'Pépins Perdus'},
-    user:{id:_rand(16).buffer,name:'equipe-pepins',displayName:'Équipe Pépins Perdus'},
-    pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
-    authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'preferred'},
-    timeout:60000,attestation:'none'
-  }}).then(function(cred){try{localStorage.setItem('pepins_faceid',_bufToB64(cred.rawId));}catch(e){}cb&&cb(true);}).catch(function(){cb&&cb(false);});
-}
-function faceidUnlock(){
-  var id=null;try{id=localStorage.getItem('pepins_faceid');}catch(e){}
-  if(!id||!faceidSupported())return;
-  var er=document.getElementById('gate-err');if(er)er.textContent='';
-  navigator.credentials.get({publicKey:{
-    challenge:_rand(32).buffer,
-    allowCredentials:[{type:'public-key',id:_b64ToBuf(id),transports:['internal']}],
-    userVerification:'required',timeout:60000
-  }}).then(function(a){if(a)_gatePass();}).catch(function(){var e=document.getElementById('gate-err');if(e)e.textContent='Face ID annulé — entre le code';});
-}
-function faceidReset(){try{localStorage.removeItem('pepins_faceid');}catch(e){}toast&&toast('Face ID désactivé sur cet appareil');}
-function _gateOfferFaceid(){
-  var box=document.getElementById('gate-box');if(!box){_gatePass();return;}
-  box.innerHTML='<div style="font-size:40px">🔐</div>'+
-   '<h2 style="margin:8px 0 4px;font-family:Fraunces,serif;color:#2c5c3d">Activer Face ID ?</h2>'+
-   '<p style="color:#7c8a7f;font-size:14px;margin:0 0 16px">Déverrouille l\'app d\'un regard, sans retaper le code.</p>'+
-   '<div id="gate-err" style="color:#b0512c;font-size:13px;min-height:16px;margin-bottom:6px"></div>'+
-   '<button onclick="faceidEnroll(function(ok){if(ok){_gatePass();}else{var e=document.getElementById(\'gate-err\');if(e)e.textContent=\'Non activé — réessaie ou continue sans\';}})" style="width:100%;background:#3f7350;color:#fff;border:none;border-radius:12px;padding:13px;font-size:15px;font-weight:700;font-family:inherit;margin-bottom:8px">Activer Face ID</button>'+
-   '<button onclick="_gatePass()" style="width:100%;background:none;color:#7c8a7f;border:none;padding:8px;font-size:14px;font-family:inherit">Plus tard</button>';
-}
 var CLOUD_KEYS=[
  {k:'records',ls:KEY,get:function(){return state.records;}},
  {k:'elevage',ls:'pepins_elevage_v1',get:function(){return ELEV;}},
@@ -3834,8 +3801,20 @@ function _recAck(okMsg){ // confirme à l'utilisateur que la modif est bien arri
     if(Date.now()-t0>8000){toast('⚠ Enregistré sur ce téléphone, envoi en attente (réseau). Il partira tout seul à la prochaine connexion.');return;}
     setTimeout(chk,400);})();
 }
+// App ouverte sans réseau : on compare à l'état du démarrage et on met en file d'attente ce qui a changé
+// (création, modification, suppression), pour l'envoyer à la prochaine connexion même si l'app est fermée entre-temps.
+var _recBase=null,_recObBase=null;
+function _recMap(){var m={};(state.records||[]).forEach(function(r){if(r&&r.id)m[r.id]=JSON.stringify(r);});return m;}
+function _recBaseSet(){try{_recBase=_recMap();_recObBase=_recOutbox();}catch(e){_recBase=null;}}
+function _recQueueOffline(){
+  if(_fbdb||!_recBase)return;
+  try{var cur=_recMap(),ob={},id;for(id in _recObBase)ob[id]=_recObBase[id];
+    for(id in cur){if(_recBase[id]!==cur[id])ob[id]=cur[id];}
+    for(id in _recBase){if(!(id in cur))ob[id]=null;}
+    _recOutboxSave(ob);}catch(e){}
+}
 function fbSyncRecords(){
-  if(!_fbdb){_fbPending['records']=1;return Promise.resolve();}
+  if(!_fbdb){_fbPending['records']=1;_recQueueOffline();return Promise.resolve();}
   var cur={};(state.records||[]).forEach(function(r){if(r&&r.id)cur[r.id]=JSON.stringify(r);});
   var upd={},n=0,id;
   for(id in cur){if(_fbLast[id]!==cur[id]){upd['records/'+id]=cur[id];n++;}}
@@ -3910,7 +3889,19 @@ function fbSyncSales(){
     try{fbSyncDeleted();}catch(e){}
   }catch(e){}
 }
-async function fbInit(){
+// ===== CONNEXION PAR COMPTE D'EQUIPE (remplace la connexion anonyme) =====
+// L'adresse du compte n'est pas écrite ici (code public) : elle se tape une fois par appareil. Les règles de la base décident qui a accès.
+var _fbIniting=false,_teamWatching=false,_teamWas=false;
+function _teamIs(u){return !!(u&&!u.isAnonymous&&u.email);}
+function _teamUser(){return new Promise(function(res){var off=firebase.auth().onAuthStateChanged(function(u){setTimeout(function(){try{off();}catch(e){}},0);res(_teamIs(u)?u:null);},function(){res(null);});});}
+function _teamOk(){
+  _teamWas=true;try{localStorage.setItem('pepins_team','1');localStorage.setItem('pepins_ok','1');}catch(e){}
+  _gateClose();
+  if(!_teamWatching){_teamWatching=true;firebase.auth().onAuthStateChanged(function(u){if(!_teamIs(u)&&!window._teamLeaving){try{localStorage.removeItem('pepins_team');}catch(e){}showTeamGate('Session terminée : entre à nouveau le mot de passe.');}});}
+}
+// Une seule initialisation à la fois (les réveils de l'app relancent fbInit)
+async function fbInit(){if(_fbIniting)return;_fbIniting=true;try{await _fbInitRun();}finally{_fbIniting=false;}}
+async function _fbInitRun(){
   try{
     window._fbErr='';window._fbStage='chargement…';
     await _fbEnsureSdk();
@@ -3918,7 +3909,8 @@ async function fbInit(){
     window._fbStage='sécurité';
     try{firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider('6LfxmL4tAAAAAG30iFxuY9R7XjUfqzisi9KiX0OG'),true);}catch(e){window._fbErr='appcheck';}   // App Check reCAPTCHA Enterprise : seule l'app reelle peut acceder a la base
     window._fbStage='connexion';
-    try{await firebase.auth().signInAnonymously();}catch(e){window._fbErr='auth:'+((e&&e.code)||'');}   // connexion anonyme (requise par les regles de securite)
+    if(!(await _teamUser())){window._fbStage='';window._fbErr='mot de passe équipe à entrer';showTeamGate();return;}   // sans compte d'équipe : aucune donnée n'est lue
+    _teamOk();
     window._fbStage='lecture';
     _fbdb=firebase.database();window._fbdb=_fbdb;
     // 1) STORES (dont la CAISSE) : un écouteur INDÉPENDANT par store, attaché en premier.
@@ -3960,8 +3952,9 @@ async function fbInit(){
       // modifs restées en attente (appli fermée avant l'envoi, ou mémoire du téléphone pleine) : elles priment si plus récentes
       try{var _ob=_recOutbox();Object.keys(_ob).forEach(function(id){var js=_ob[id];var orec=null;if(js!==null){try{orec=JSON.parse(js);}catch(e){return;}}
         var fr=null;try{fr=fbMap[id]?JSON.parse(fbMap[id]):null;}catch(e){}
-        if(orec===null){merged=merged.filter(function(x){return x.id!==id;});return;}
-        if(!fr||((+orec.mt)||0)>=((+fr.mt)||0)){var j=-1;for(var q=0;q<merged.length;q++){if(merged[q].id===id){j=q;break;}}if(j>=0)merged[j]=orec;else merged.unshift(orec);}});}catch(e){}
+        if(orec===null){merged=merged.filter(function(x){return x.id!==id;});if(!fbMap[id])delete _ob[id];return;}
+        if(_RDEL[id]&&((+orec.mt)||0)<=_RDEL[id]){delete _ob[id];return;}
+        if(!fr||((+orec.mt)||0)>=((+fr.mt)||0)){var j=-1;for(var q=0;q<merged.length;q++){if(merged[q].id===id){j=q;break;}}if(j>=0)merged[j]=orec;else merged.unshift(orec);if(fbMap[id]===js)delete _ob[id];}else delete _ob[id];});_recOutboxSave(_ob);}catch(e){}
       state.records=merged;try{localStorage.setItem(KEY,JSON.stringify(state.records));}catch(e){}
     }catch(e){}
     _fbRenderSoon();
@@ -4109,7 +4102,7 @@ var _caisseBlobT=null,_fbPendingCaisse=null;
 function cloudPush(key,obj){
   try{
     if(_fbApplying)return;                 // ne pas re-ecrire pendant l'application d'un changement distant
-    if(key==='records'){ if(_fbdb)fbSyncRecords(); else _fbPending['records']=1; return; }
+    if(key==='records'){ fbSyncRecords(); return; }
     if(key==='caisse'){
       // Les VENTES passent en temps réel par csales (canal fiable). Le gros bloc "caisse" ne sert plus
       // qu'aux méta + sauvegarde : on l'écrit de façon ESPACÉE (coalescée) pour ne plus marteler un noeud lourd.
@@ -4311,39 +4304,66 @@ function renderSnapList(){var el=document.getElementById('snaplist');if(!el)retu
     arr.slice().reverse().forEach(function(){});
     el.innerHTML=arr.slice().reverse().map(function(d){return '<div class="mrow"><span>📅 '+esc(d)+'</span><button class="ghost" style="width:auto;padding:6px 12px;margin:0" onclick="restoreCloudSnap(\''+escAttr(d)+'\')">Restaurer</button></div>';}).join('');
   });}
+function _gateClose(){var g=document.getElementById('gate');if(g)g.parentNode.removeChild(g);}
+function _gateMsg(t){var er=document.getElementById('gate-err');if(er)er.textContent=t||'';}
+var _gateBusy=false;
 async function gateTry(){
-  var i=document.getElementById('gate-in');var v=(i&&i.value||'').trim();if(!v)return;
-  var h='';try{h=await _sha256hex(v);}catch(e){}
-  if(h===ADMIN_HASH){
-    // mot de passe admin -> session personnelle admin (montants € visibles)
-    try{localStorage.setItem('pepins_admin','1');localStorage.setItem('pepins_ok','1');}catch(e){}
-    if(faceidSupported()&&!faceidEnrolled())_gateOfferFaceid();else _gatePass();
-  } else if(v===APP_CODE){
-    // mot de passe équipe -> session normale (montants € masqués)
-    try{localStorage.removeItem('pepins_admin');localStorage.setItem('pepins_ok','1');}catch(e){}
-    if(faceidSupported()&&!faceidEnrolled())_gateOfferFaceid();else _gatePass();
-  } else {
-    var er=document.getElementById('gate-err');if(er)er.textContent='Code incorrect';if(i){i.value='';i.focus();}
-  }
+  if(_gateBusy)return;
+  var i=document.getElementById('gate-in');var v=(i&&i.value||'').trim();var m=_gateMail();if(!v)return;if(!m){_gateMsg('Tape aussi l\'adresse e-mail du compte');return;}
+  _gateBusy=true;var b=document.getElementById('gate-btn');if(b){b.disabled=true;b.textContent='Connexion…';}_gateMsg('');
+  try{
+    for(var n=0;_fbIniting&&n<150;n++)await new Promise(function(r){setTimeout(r,100);});
+    if(_fbIniting||!window.firebase||!firebase.apps||!firebase.apps.length){_gateMsg('Pas de connexion Internet. Réessaie dans un instant.');fbInit();return;}
+    var again=_teamWas;
+    await Promise.race([firebase.auth().signInWithEmailAndPassword(m,v),new Promise(function(_,rej){setTimeout(function(){rej({code:'network-timeout'});},20000);})]);
+    try{localStorage.setItem('pepins_mail',m);}catch(_){}
+    _teamOk();
+    if(again)location.reload();else if(!_fbdb)fbInit();
+  }catch(e){
+    var c=(e&&e.code)||'';var h='';try{h=await _sha256hex(v);}catch(_){}
+    if(h===ADMIN_HASH)_gateMsg('C\'est le code admin. Entre d\'abord le mot de passe de l\'équipe, puis Réglages > Espace admin.');
+    else if(/network/.test(c))_gateMsg('Pas de connexion Internet. Réessaie dans un instant.');
+    else if(/too-many/.test(c))_gateMsg('Trop d\'essais. Attends quelques minutes.');
+    else if(/invalid-email/.test(c))_gateMsg('Cette adresse e-mail n\'est pas valide');
+    else if(/wrong-password|invalid-credential|invalid-login|user-not-found/.test(c))_gateMsg('Adresse ou mot de passe incorrect');
+    else _gateMsg('Connexion impossible ('+(c||'erreur')+')');
+    if(i&&!/network/.test(c)){i.value='';i.focus();}
+  }finally{_gateBusy=false;b=document.getElementById('gate-btn');if(b){b.disabled=false;b.textContent='Entrer';}}
 }
-function showGateIfNeeded(){
-  try{if(localStorage.getItem('pepins_ok')==='1')return;}catch(e){}
+function _gateMail(){var e=document.getElementById('gate-mail');return ((e&&e.value)||'').trim();}
+async function gateForgot(){
+  var m=_gateMail();if(!m){_gateMsg('Tape d\'abord l\'adresse e-mail du compte');return;}
+  if(_gateBusy)return;_gateBusy=true;_gateMsg('Envoi…');
+  try{
+    if(!window.firebase||!firebase.apps||!firebase.apps.length)throw {code:'network'};
+    await Promise.race([firebase.auth().sendPasswordResetEmail(m),new Promise(function(_,rej){setTimeout(function(){rej({code:'network-timeout'});},20000);})]);
+    _gateMsg('Si un compte existe à cette adresse, un mail vient de partir. Regarde aussi les spams.');
+  }catch(e){var c=(e&&e.code)||'';
+    _gateMsg(/user-not-found/.test(c)?'Aucun compte à cette adresse':/invalid-email/.test(c)?'Cette adresse e-mail n\'est pas valide':/too-many/.test(c)?'Trop d\'essais. Attends quelques minutes.':/network/.test(c)?'Pas de connexion Internet. Réessaie dans un instant.':'Envoi impossible ('+(c||'erreur')+')');
+  }finally{_gateBusy=false;}
+}
+function showTeamGate(msg){
+  if(document.getElementById('gate')){if(msg)_gateMsg(msg);return;}
   var d=document.createElement('div');d.id='gate';
   d.style.cssText='position:fixed;inset:0;z-index:99999;background:linear-gradient(150deg,#2c5c3d,#1f3d2b);display:flex;align-items:center;justify-content:center;padding:24px';
-  var canFace=faceidEnrolled()&&faceidSupported();
-  d.innerHTML='<div id="gate-box" style="background:#fff;border-radius:20px;padding:26px 22px;max-width:340px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.3)">'+
+  d.innerHTML='<form id="gate-box" style="background:#fff;border-radius:20px;padding:26px 22px;max-width:340px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.3)">'+
    '<div style="font-size:40px">🌱</div>'+
    '<h2 style="margin:8px 0 4px;font-family:Fraunces,serif;color:#2c5c3d">Pépins Perdus</h2>'+
-   '<p style="color:#7c8a7f;font-size:14px;margin:0 0 16px">'+(canFace?'Déverrouille avec Face ID':'Entre le code d\'accès de l\'équipe')+'</p>'+
-   (canFace?'<button onclick="faceidUnlock()" style="width:100%;background:#2c5c3d;color:#fff;border:none;border-radius:12px;padding:13px;font-size:15px;font-weight:700;font-family:inherit;margin-bottom:12px">🔓 Déverrouiller avec Face ID</button><div style="color:#b9c2b4;font-size:12px;margin-bottom:10px">ou entre le code</div>':'')+
-   '<input id="gate-in" type="password" placeholder="Code" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #d8e0d4;border-radius:12px;font-size:16px;text-align:center;margin-bottom:10px">'+
+   '<p style="color:#7c8a7f;font-size:14px;margin:0 0 16px">Entre l\'adresse et le mot de passe de l\'équipe</p>'+
+   '<input id="gate-mail" type="email" name="username" autocomplete="username" autocapitalize="off" placeholder="Adresse e-mail du compte" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #d8e0d4;border-radius:12px;font-size:16px;text-align:center;margin-bottom:10px">'+
+   '<input id="gate-in" name="password" type="password" autocomplete="current-password" placeholder="Mot de passe" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #d8e0d4;border-radius:12px;font-size:16px;text-align:center;margin-bottom:10px">'+
    '<div id="gate-err" style="color:#b0512c;font-size:13px;min-height:16px;margin-bottom:6px"></div>'+
-   '<button onclick="gateTry()" style="width:100%;background:#3f7350;color:#fff;border:none;border-radius:12px;padding:13px;font-size:15px;font-weight:700;font-family:inherit">Entrer</button></div>';
+   '<button id="gate-btn" type="submit" style="width:100%;background:#3f7350;color:#fff;border:none;border-radius:12px;padding:13px;font-size:15px;font-weight:700;font-family:inherit">Entrer</button><button id="gate-forgot" type="button" style="width:100%;background:none;color:#7c8a7f;border:none;padding:12px 8px 0;font-size:14px;font-family:inherit">Mot de passe oublié ?</button></form>';
   (document.body||document.documentElement).appendChild(d);
-  setTimeout(function(){var i=document.getElementById('gate-in');if(i){i.addEventListener('keydown',function(e){if(e.key==='Enter')gateTry();});if(!canFace)i.focus();}},60);
+  document.getElementById('gate-box').addEventListener('submit',function(e){e.preventDefault();gateTry();});
+  document.getElementById('gate-forgot').addEventListener('click',gateForgot);
+  try{document.getElementById('gate-mail').value=localStorage.getItem('pepins_mail')||'';}catch(e){}
+  if(msg)_gateMsg(msg);
 }
+// Appareil déjà connecté : l'app s'ouvre tout de suite (même sans réseau). Sinon : mot de passe.
+function showGateIfNeeded(){try{if(localStorage.getItem('pepins_team')==='1')return;}catch(e){}showTeamGate();}
 var _booted=false;
-function appBoot(){if(_booted)return;_booted=true;try{init();}catch(e){}try{fbInit();}catch(e){}}
+function appBoot(){if(_booted)return;_booted=true;try{init();}catch(e){}_recBaseSet();try{fbInit();}catch(e){}}
 // ===============================================================
 
 function init(){
